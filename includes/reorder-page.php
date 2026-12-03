@@ -107,6 +107,12 @@ const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', '
  * Pass them around as objects, not IDs: get_post() returns such an object as
  * it is, while an ID loads the full post.
  *
+ * They are for display only. Never pass them to wp_update_post() or anything
+ * that saves a post: the empty content and excerpt would be written over the
+ * real ones. Nor use them to detect conflicts: saving the ordine manuale and
+ * checking it has not changed must work on IDs and `menu_order` read again
+ * from the database.
+ *
  * @param string $post_type Post type slug.
  * @return \WP_Post[] Light posts, first to last.
  */
@@ -148,7 +154,17 @@ function get_manual_order_posts( string $post_type ): array {
  */
 function get_reorder_item_edit_link( \WP_Post $post ): ?string {
 	$object = get_post_type_object( $post->post_type );
-	if ( ! $object || ! $object->_edit_link || ! current_user_can( 'edit_post', $post ) ) {
+	if ( ! $object || ! $object->_edit_link ) {
+		return null;
+	}
+
+	// Trade-off: core passes the post ID to `edit_post`, but map_meta_cap() would then
+	// reload each full post, one query per row. The light object goes through instead,
+	// since get_post() returns it as it is. A third-party `map_meta_cap` or `user_has_cap`
+	// filter that casts the argument to an int would get an object here. If that is ever
+	// reported, fall back to the ID and prime the posts cache in batches (`fields => ids`
+	// then _prime_post_caches()), freeing each batch once rendered.
+	if ( ! current_user_can( 'edit_post', $post ) ) {
 		return null;
 	}
 

@@ -18,6 +18,15 @@ for arg in "$@"; do
 	esac
 done
 
+require() {
+	if ! command -v "$1" >/dev/null 2>&1; then
+		echo "$1 is required to build the package; install it and try again." >&2
+		exit 1
+	fi
+}
+require rsync
+if [ "$zip" = true ]; then require zip; fi
+
 slug="simple-content-order"
 target="build/$slug"
 staging="$(mktemp -d)"

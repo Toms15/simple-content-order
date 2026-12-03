@@ -131,8 +131,10 @@ test.describe( 'Distributable package', () => {
 	} );
 
 	test.describe( 'zip', () => {
-		test.afterEach( () => {
-			// Leave the working copy as the active plugin, as the other suites expect.
+		// Removes the copy installed from the zip and leaves the working copy as the active plugin,
+		// as the other suites expect. Runs before each test too, so an interrupted run can't leave
+		// a folder behind that makes the next upload fail with "Destination folder already exists".
+		const removeZipInstall = () => {
 			wpCli( [ 'option', 'delete', ZIP_INSTALL_OPTION ] );
 			try {
 				wpCli( [ 'plugin', 'deactivate', ZIP_INSTALL_DIR ] );
@@ -143,7 +145,10 @@ test.describe( 'Distributable package', () => {
 				stdio: 'pipe',
 			} );
 			wpCli( [ 'plugin', 'activate', 'simple-content-order' ] );
-		} );
+		};
+
+		test.beforeEach( removeZipInstall );
+		test.afterEach( removeZipInstall );
 
 		test( 'npm run zip packs simple-content-order/ at the root, installs from Plugins > Add New and activates', async ( {
 			page,

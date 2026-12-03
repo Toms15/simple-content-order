@@ -58,7 +58,7 @@ add_action( 'init', 'simple_content_order_fixtures_register_post_types' );
  * @param string           $remote_source Path of the folder the package was unpacked into.
  * @return string|\WP_Error Path of the folder to install.
  */
-function simple_content_order_fixtures_rename_uploaded_plugin( $source, $remote_source ) {
+function simple_content_order_fixtures_rename_uploaded_plugin( $source, string $remote_source ) {
 	global $wp_filesystem;
 
 	$folder = sanitize_file_name( (string) get_option( 'simple_content_order_fixtures_zip_install_dir', '' ) );

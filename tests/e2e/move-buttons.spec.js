@@ -161,18 +161,17 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 		expect( disabled ).toBe( 2 );
 	} );
 
-	test( 'without the script the buttons are disabled', async ( { browser } ) => {
-		const context = await browser.newContext( { javaScriptEnabled: false, storageState: 'artifacts/storage-states/admin.json' } );
-		try {
-			const page = await context.newPage();
+	test.describe( 'without the script', () => {
+		// Inherits the logged-in storageState from the config.
+		test.use( { javaScriptEnabled: false } );
+
+		test( 'the buttons are disabled', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
 			const buttons = page.locator( `${ ROWS } .simple-content-order-item-move button` );
 			const count = await buttons.count();
 			expect( count ).toBeGreaterThanOrEqual( books.length * 2 );
 			await expect( page.locator( `${ ROWS } .simple-content-order-item-move button:disabled` ) ).toHaveCount( count );
-		} finally {
-			await context.close();
-		}
+		} );
 	} );
 
 	test( 'the buttons are named after the post and work from the keyboard', async ( { page } ) => {

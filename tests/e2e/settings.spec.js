@@ -12,11 +12,12 @@ const CHECKBOXES = `#simple-content-order-post-types input[type="checkbox"][name
  * @return {string[]|null} Saved slugs, or null when the option does not exist.
  */
 function savedPostTypes() {
-	try {
-		return JSON.parse( wpCli( [ 'option', 'get', OPTION, '--format=json' ] ) );
-	} catch {
+	// `option get` would return the registered default for a missing option.
+	const rows = JSON.parse( wpCli( [ 'option', 'list', `--search=${ OPTION }`, '--format=json' ] ) );
+	if ( ! rows.length ) {
 		return null;
 	}
+	return JSON.parse( wpCli( [ 'option', 'get', OPTION, '--format=json' ] ) );
 }
 
 test.describe( 'Impostazioni di ordinamento', () => {

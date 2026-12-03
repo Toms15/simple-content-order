@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `Toms15/custom-post-type-order` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `Toms15/simple-content-order` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

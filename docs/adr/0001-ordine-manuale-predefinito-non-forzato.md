@@ -1,0 +1,3 @@
+# L'ordine manuale è predefinito, non forzato
+
+L'ordine manuale di un post type ordinabile si applica (in admin e nel frontend) solo alle query che non specificano un `orderby`; una query che chiede esplicitamente un altro ordinamento (un widget «Ultimi articoli» per data, un clic sulla colonna Titolo in admin, feed, ricerche, query di altri plugin) lo ottiene. Abbiamo scartato la modalità forzata, in cui l'ordine manuale vince sempre, perché rompe silenziosamente i consumatori che hanno bisogno di un ordinamento diverso; chi arriva da plugin come «Post Types Order» potrebbe aspettarsi il contrario. Una modalità forzata per singolo post type potrà essere aggiunta come opzione esplicita.

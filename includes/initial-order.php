@@ -144,13 +144,25 @@ function initialize_new_sortable_post_types( mixed $post_types ): void {
 		}
 	}
 
-	if ( ! $done ) {
-		return;
+	if ( $done ) {
+		mark_post_type_initialized( ...$done );
 	}
+}
 
+/**
+ * Adds post types to the record of those whose ordine manuale has been initialized.
+ *
+ * @param string ...$post_types Post type slugs.
+ * @return void
+ */
+function mark_post_type_initialized( string ...$post_types ): void {
 	// Re-read the record right before writing it, so a concurrent save can't drop its slugs.
-	$initialized = array_values( array_unique( array_merge( get_initialized_post_types(), $done ) ) );
-	update_option( INITIALIZED_OPTION, $initialized, false );
+	$recorded    = get_initialized_post_types();
+	$initialized = array_values( array_unique( array_merge( $recorded, $post_types ) ) );
+
+	if ( $initialized !== $recorded ) {
+		update_option( INITIALIZED_OPTION, $initialized, false );
+	}
 }
 
 /**

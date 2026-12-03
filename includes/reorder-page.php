@@ -36,6 +36,11 @@ const REORDER_MENU_PRIORITY = 1000;
 const REORDER_STYLE_HANDLE = 'simple-content-order-reorder';
 
 /**
+ * Handle of the Pagina Ordina script.
+ */
+const REORDER_SCRIPT_HANDLE = 'simple-content-order-reorder';
+
+/**
  * Returns the slug of the Pagina Ordina of a post type.
  *
  * @param string $post_type Post type slug.
@@ -270,7 +275,8 @@ function load_reorder_page( string $post_type ): void {
 }
 
 /**
- * Enqueues the Pagina Ordina assets.
+ * Enqueues the Pagina Ordina assets: its stylesheet and the script that
+ * reorders the rows and saves the order.
  *
  * @return void
  */
@@ -281,6 +287,15 @@ function enqueue_reorder_assets(): void {
 		array(),
 		VERSION
 	);
+
+	wp_enqueue_script(
+		REORDER_SCRIPT_HANDLE,
+		plugins_url( 'assets/js/reorder.js', PLUGIN_FILE ),
+		array( 'jquery', 'jquery-ui-sortable', 'wp-a11y', 'wp-i18n' ),
+		VERSION,
+		array( 'in_footer' => true )
+	);
+	wp_set_script_translations( REORDER_SCRIPT_HANDLE, 'simple-content-order', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
 }
 
 /**
@@ -301,10 +316,21 @@ function render_reorder_page( string $post_type ): void {
 		<?php if ( ! $posts ) : ?>
 			<p class="simple-content-order-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
 		<?php else : ?>
+			<p class="description"><?php esc_html_e( 'Drag the items into the order you want, then save it.', 'simple-content-order' ); ?></p>
+
+			<div class="simple-content-order-actions">
+				<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
+					<?php esc_html_e( 'Save order', 'simple-content-order' ); ?>
+				</button>
+				<span class="spinner"></span>
+				<div id="simple-content-order-notice" class="simple-content-order-notice notice inline" hidden><p></p></div>
+			</div>
+
 			<ol
 				id="simple-content-order-list"
 				class="simple-content-order-list"
 				data-post-type="<?php echo esc_attr( $post_type ); ?>"
+				data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
 				aria-labelledby="simple-content-order-title"
 			>
 				<?php

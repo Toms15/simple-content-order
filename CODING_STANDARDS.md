@@ -6,7 +6,7 @@ Rules that every change to Simple Content Order must follow. Reviewers apply the
 
 - `npm test` must pass: PHPCS with the WordPress Coding Standards (`phpcs.xml.dist`), Plugin Check, PHPUnit and Playwright.
 - `phpcs:ignore` / `phpcs:disable` only for a single named sniff, with a `--` reason on the same line. Never disable a whole standard.
-- Plugin Check runs on what ships: development files are listed in `.pcpignore`. A new development-only file or folder goes there, never into the distributed plugin.
+- Plugin Check runs on what ships: `npm run build` copies the git-tracked files minus `.distignore` into `build/simple-content-order/`, and Plugin Check checks that folder. A new development-only file or folder goes into `.distignore`, never into the distributed plugin.
 
 ## PHP
 

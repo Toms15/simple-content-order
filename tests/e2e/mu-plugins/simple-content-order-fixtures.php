@@ -45,3 +45,32 @@ function simple_content_order_fixtures_register_post_types(): void {
 	);
 }
 add_action( 'init', 'simple_content_order_fixtures_register_post_types' );
+
+/**
+ * Installs an uploaded plugin zip under another folder name when a browser test asks for it.
+ *
+ * In wp-env the working copy is mapped onto wp-content/plugins/simple-content-order, so the
+ * distributable zip can't be installed under its own folder name without overwriting it. While
+ * the `simple_content_order_fixtures_zip_install_dir` option holds a folder name, the folder
+ * unpacked from an uploaded zip is renamed to it before WordPress moves it into place.
+ *
+ * @param string|\WP_Error $source        Path of the unpacked folder.
+ * @param string           $remote_source Path of the folder the package was unpacked into.
+ * @return string|\WP_Error Path of the folder to install.
+ */
+function simple_content_order_fixtures_rename_uploaded_plugin( $source, $remote_source ) {
+	global $wp_filesystem;
+
+	$folder = sanitize_file_name( (string) get_option( 'simple_content_order_fixtures_zip_install_dir', '' ) );
+	if ( '' === $folder || is_wp_error( $source ) ) {
+		return $source;
+	}
+
+	$renamed = trailingslashit( $remote_source ) . $folder;
+	if ( ! $wp_filesystem->move( untrailingslashit( $source ), $renamed ) ) {
+		return new WP_Error( 'simple_content_order_fixtures_rename_failed', 'Could not rename the uploaded plugin folder.' );
+	}
+
+	return trailingslashit( $renamed );
+}
+add_filter( 'upgrader_source_selection', 'simple_content_order_fixtures_rename_uploaded_plugin', 10, 2 );

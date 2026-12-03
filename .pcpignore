@@ -1,0 +1,28 @@
+# Development files, excluded from Plugin Check (`npm run test:plugin-check`).
+# They are not part of the distributed plugin.
+.claude/
+bin/
+.git/
+.github/
+docs/
+node_modules/
+playwright-report/
+test-results/
+tests/
+vendor/
+.DS_Store
+.gitignore
+.phpcs-cache
+.phpunit.result.cache
+.wp-env.json
+.wp-env.override.json
+CLAUDE.md
+CODING_STANDARDS.md
+GLOSSARY.md
+composer.json
+composer.lock
+package.json
+package-lock.json
+phpcs.xml.dist
+phpunit.xml.dist
+playwright.config.js

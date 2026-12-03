@@ -1,0 +1,27 @@
+{
+	"name": "simple-content-order",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Set a manual order for posts and custom post types.",
+	"license": "GPL-2.0-or-later",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Toms15/simple-content-order.git"
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"env:start": "wp-env start",
+		"env:stop": "wp-env stop",
+		"lint:php": "vendor/bin/phpcs",
+		"test:plugin-check": "node bin/plugin-check.mjs",
+		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/simple-content-order vendor/bin/phpunit",
+		"test:e2e": "playwright test",
+		"test": "npm run lint:php && npm run env:start && npm run test:plugin-check && npm run test:php && npm run test:e2e"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.65.2",
+		"@wordpress/env": "^12.3.0"
+	}
+}

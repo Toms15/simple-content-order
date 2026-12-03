@@ -28,6 +28,8 @@
 		saved: readOrder(),
 		/** Whether a "Save order" request is under way. */
 		saving: false,
+		/** @type {HTMLButtonElement[]} Arrow buttons disabled at the ends of the list. */
+		edgeButtons: [],
 	};
 
 	/**
@@ -78,22 +80,19 @@
 	}
 
 	/**
-	 * Disables "Move up" on the first row and "Move down" on the last one, and
-	 * enables every other arrow button.
+	 * Disables "Move up" on the first row and "Move down" on the last one.
+	 *
+	 * Only the buttons at the ends change: the ones disabled last time are
+	 * enabled again, then the current ends are disabled. A move, by button or
+	 * by drag and drop, never leaves any other button disabled.
 	 */
 	function updateMoveButtons() {
-		const rows = list.children;
-		const last = rows.length - 1;
-		Array.prototype.forEach.call( rows, ( row, index ) => {
-			const up = row.querySelector( '.simple-content-order-move-up' );
-			const down = row.querySelector( '.simple-content-order-move-down' );
-			if ( up ) {
-				up.disabled = 0 === index;
-			}
-			if ( down ) {
-				down.disabled = last === index;
-			}
-		} );
+		state.edgeButtons.forEach( ( button ) => ( button.disabled = false ) );
+		state.edgeButtons = [
+			list.firstElementChild?.querySelector( '.simple-content-order-move-up' ),
+			list.lastElementChild?.querySelector( '.simple-content-order-move-down' ),
+		].filter( ( button ) => !! button ).map( ( button ) => /** @type {HTMLButtonElement} */ ( button ) );
+		state.edgeButtons.forEach( ( button ) => ( button.disabled = true ) );
 	}
 
 	/**
@@ -224,6 +223,11 @@
 		if ( button && ! /** @type {HTMLButtonElement} */ ( button ).disabled ) {
 			moveRow( /** @type {HTMLButtonElement} */ ( button ) );
 		}
+	} );
+
+	// The page renders the arrow buttons disabled, so they are never active before this script runs.
+	list.querySelectorAll( '.simple-content-order-move-up, .simple-content-order-move-down' ).forEach( ( button ) => {
+		/** @type {HTMLButtonElement} */ ( button ).disabled = false;
 	} );
 	updateMoveButtons();
 

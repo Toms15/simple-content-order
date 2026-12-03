@@ -2,6 +2,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { drag } = require( './utils/drag' );
 
 const OPTION = 'simple_content_order_post_types';
 const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
@@ -133,6 +134,45 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 		await expect( rows.last() ).toHaveAttribute( 'data-id', String( beforeLastId ) );
 		await expect( rows.last().locator( '.simple-content-order-move-down' ) ).toBeDisabled();
 		await expect( page.locator( `${ ROWS }[data-id="${ lastId }"] .simple-content-order-move-down` ) ).toBeEnabled();
+	} );
+
+	test( 'drag and drop moves the disabled buttons to the new ends of the list', async ( { page } ) => {
+		const [ alpha, bravo ] = books;
+		await page.goto( BOOKS_URL );
+		const rows = page.locator( ROWS );
+
+		// Alpha, first, dragged below Bravo: Bravo can no longer go up, Alpha can.
+		await drag( page, rows.first(), page.locator( `${ ROWS }[data-id="${ bravo }"]` ), 'after' );
+		expect( ( await listedIds( page ) ).slice( 0, 2 ) ).toEqual( [ bravo, alpha ] );
+		await expect( moveButton( page, TITLES[ 1 ], 'up' ) ).toBeDisabled();
+		await expect( moveButton( page, TITLES[ 0 ], 'up' ) ).toBeEnabled();
+
+		// The last row dragged above the one before it: the latter can no longer go down, the dragged one can.
+		const count = await rows.count();
+		const lastId = await rows.nth( count - 1 ).getAttribute( 'data-id' );
+		const beforeLastId = await rows.nth( count - 2 ).getAttribute( 'data-id' );
+		await drag( page, rows.nth( count - 1 ), rows.nth( count - 2 ), 'before' );
+		await expect( rows.last() ).toHaveAttribute( 'data-id', String( beforeLastId ) );
+		await expect( rows.last().locator( '.simple-content-order-move-down' ) ).toBeDisabled();
+		await expect( page.locator( `${ ROWS }[data-id="${ lastId }"] .simple-content-order-move-down` ) ).toBeEnabled();
+
+		// Only the two ends stay disabled.
+		const disabled = await page.locator( `${ ROWS } .simple-content-order-item-move button:disabled` ).count();
+		expect( disabled ).toBe( 2 );
+	} );
+
+	test( 'without the script the buttons are disabled', async ( { browser } ) => {
+		const context = await browser.newContext( { javaScriptEnabled: false, storageState: 'artifacts/storage-states/admin.json' } );
+		try {
+			const page = await context.newPage();
+			await page.goto( BOOKS_URL );
+			const buttons = page.locator( `${ ROWS } .simple-content-order-item-move button` );
+			const count = await buttons.count();
+			expect( count ).toBeGreaterThanOrEqual( books.length * 2 );
+			await expect( page.locator( `${ ROWS } .simple-content-order-item-move button:disabled` ) ).toHaveCount( count );
+		} finally {
+			await context.close();
+		}
 	} );
 
 	test( 'the buttons are named after the post and work from the keyboard', async ( { page } ) => {

@@ -15,6 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Option holding the slugs of the post types ordinabili.
+ *
+ * Saving keeps only the post types eligible at that moment: the slug of a
+ * post type that is not registered when the option is saved is dropped.
  */
 const SETTINGS_OPTION = 'simple_content_order_post_types';
 
@@ -40,6 +43,9 @@ const SETTINGS_CAPABILITY = 'manage_options';
  * Posts plus any such custom post type. Pages, hierarchical custom post types
  * and the post types WordPress uses internally (attachments, reusable blocks,
  * navigation menus, templates, global styles, fonts…) are never eligible.
+ *
+ * Call it on or after `init`, once post types are registered: earlier it
+ * misses every custom post type.
  *
  * @return array<string, \WP_Post_Type> Post type objects keyed by slug, in registration order.
  */
@@ -67,6 +73,8 @@ function get_eligible_post_types(): array {
  *
  * A saved slug counts only while its post type is still eligible, so a post
  * type that is unregistered or becomes hierarchical stops being ordinabile.
+ * Call it on or after `init`, once post types are registered: earlier no
+ * custom post type counts as ordinabile.
  *
  * @return string[] Slugs, in registration order.
  */
@@ -82,6 +90,9 @@ function get_sortable_post_types(): array {
 
 /**
  * Tells whether a post type is ordinabile.
+ *
+ * Call it on or after `init`, once post types are registered: earlier it
+ * returns false for every custom post type.
  *
  * @param string $post_type Post type slug.
  * @return bool True if the administrator enabled the manual order for it.
@@ -99,7 +110,7 @@ function is_sortable_post_type( string $post_type ): bool {
  * @param mixed $value Submitted value; anything but an array means "none".
  * @return string[] Eligible slugs, in registration order, without duplicates.
  */
-function sanitize_sortable_post_types( $value ): array {
+function sanitize_sortable_post_types( mixed $value ): array {
 	if ( ! is_array( $value ) ) {
 		return array();
 	}
@@ -135,7 +146,7 @@ add_action( 'init', __NAMESPACE__ . '\register_settings' );
  */
 function add_settings_page(): void {
 	add_management_page(
-		__( 'Content Order', 'simple-content-order' ),
+		__( 'Content Order Settings', 'simple-content-order' ),
 		__( 'Content Order', 'simple-content-order' ),
 		SETTINGS_CAPABILITY,
 		SETTINGS_PAGE,

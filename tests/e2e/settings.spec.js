@@ -45,7 +45,8 @@ test.describe( 'Impostazioni di ordinamento', () => {
 
 		await item.click();
 		await expect( page ).toHaveURL( /tools\.php\?page=simple-content-order$/ );
-		await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Content Order' );
+		await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Content Order Settings' );
+		await expect( page ).toHaveTitle( /^Content Order Settings/ );
 	} );
 
 	test( 'lists Posts and flat post types with UI, with name and slug', async ( { page } ) => {
@@ -145,29 +146,61 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 	const USER = 'sco_e2e_editor';
 	const PASSWORD = 'sco-e2e-editor-password';
 
+	/**
+	 * Deletes the test user, if a previous interrupted run left it behind.
+	 */
+	function deleteUser() {
+		try {
+			wpCli( [ 'user', 'delete', USER, '--yes' ] );
+		} catch {
+			// The user does not exist.
+		}
+	}
+
 	test.beforeAll( () => {
+		deleteUser();
 		wpCli( [ 'user', 'create', USER, `${ USER }@example.org`, '--role=editor', `--user_pass=${ PASSWORD }` ] );
 	} );
 
 	test.afterAll( () => {
-		wpCli( [ 'user', 'delete', USER, '--yes' ] );
+		deleteUser();
 	} );
 
 	test.use( { storageState: { cookies: [], origins: [] } } );
 
-	test( 'denies access to an editor', async ( { page } ) => {
+	test.beforeEach( async ( { page } ) => {
 		await page.goto( '/wp-login.php' );
 		await expect( page.locator( '#user_login' ) ).toBeFocused();
 		await page.locator( '#user_login' ).fill( USER );
 		await page.locator( '#user_pass' ).fill( PASSWORD );
 		await page.locator( '#wp-submit' ).click();
 		await expect( page.locator( '#wpadminbar' ) ).toBeVisible();
+	} );
 
+	test( 'denies access to an editor', async ( { page } ) => {
 		await expect( page.locator( '#adminmenu a[href="tools.php?page=simple-content-order"]' ) ).toHaveCount( 0 );
 
 		const response = await page.goto( SETTINGS_URL );
 		expect( response?.status() ).toBe( 403 );
 		await expect( page.locator( 'body' ) ).toContainText( 'Sorry, you are not allowed to access this page.' );
 		await expect( page.locator( '#simple-content-order-post-types' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'does not let an editor save the option', async ( { page } ) => {
+		const initial = savedPostTypes();
+
+		const response = await page.request.post( '/wp-admin/options.php', {
+			form: {
+				option_page: 'simple-content-order',
+				action: 'update',
+				_wpnonce: 'x',
+				[ `${ OPTION }[]` ]: 'post',
+			},
+		} );
+
+		// options.php checks the capability before the nonce.
+		expect( response.status() ).toBe( 403 );
+		expect( await response.text() ).toContain( 'Sorry, you are not allowed to manage options for this site.' );
+		expect( savedPostTypes() ).toEqual( initial );
 	} );
 } );

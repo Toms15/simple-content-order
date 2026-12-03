@@ -3,6 +3,7 @@ const { test, expect } = require( '@playwright/test' );
 const { wpCli } = require( './utils/wp-cli' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { drag } = require( './utils/drag' );
 
 const OPTION = 'simple_content_order_post_types';
 const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
@@ -13,34 +14,6 @@ const SAVE_ACTION = 'simple-content-order-save-order';
 const BREAK_SAVE_OPTION = 'simple_content_order_fixtures_break_save';
 
 const ROWS = '#simple-content-order-list > li.simple-content-order-item';
-
-/**
- * Drags a row of the list above or below another one, as a user does with the mouse.
- *
- * @param {import('@playwright/test').Page}    page
- * @param {import('@playwright/test').Locator} source Row to drag.
- * @param {import('@playwright/test').Locator} target Row to drop it next to.
- * @param {'before'|'after'}                   where  Side of the target.
- */
-async function drag( page, source, target, where ) {
-	await source.scrollIntoViewIfNeeded();
-	const from = await source.locator( '.simple-content-order-item-title' ).boundingBox();
-	if ( ! from ) {
-		throw new Error( 'The row to drag is not visible.' );
-	}
-	const x = from.x + 10;
-	await page.mouse.move( x, from.y + from.height / 2 );
-	await page.mouse.down();
-	// Past jQuery UI's drag threshold, so the drag starts.
-	await page.mouse.move( x, from.y + from.height / 2 + ( 'after' === where ? 6 : -6 ), { steps: 2 } );
-
-	const to = await target.boundingBox();
-	if ( ! to ) {
-		throw new Error( 'The row to drop next to is not visible.' );
-	}
-	await page.mouse.move( x, to.y + to.height * ( 'after' === where ? 0.8 : 0.2 ), { steps: 10 } );
-	await page.mouse.up();
-}
 
 /**
  * Reads the IDs of the rows, in the order the list shows them.

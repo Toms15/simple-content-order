@@ -316,7 +316,7 @@ function render_reorder_page( string $post_type ): void {
 		<?php if ( ! $posts ) : ?>
 			<p class="simple-content-order-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
 		<?php else : ?>
-			<p class="description"><?php esc_html_e( 'Drag the items into the order you want, then save it.', 'simple-content-order' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Drag the items, or move them with the arrow buttons, into the order you want, then save it.', 'simple-content-order' ); ?></p>
 
 			<div class="simple-content-order-actions">
 				<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
@@ -348,7 +348,10 @@ function render_reorder_page( string $post_type ): void {
  * Renders one row of the Pagina Ordina list.
  *
  * Each row is a list item carrying the post ID, so the reordering controls can
- * move rows and read the new order back from the list.
+ * move rows and read the new order back from the list. Its "Move up" and "Move
+ * down" buttons, named after the post, move it one place from the keyboard.
+ * They start disabled, since they do nothing without the script; the script
+ * enables them, all but "Move up" on the first row and "Move down" on the last.
  *
  * @param \WP_Post $post Light post from get_manual_order_posts().
  * @return void
@@ -383,6 +386,26 @@ function render_reorder_item( \WP_Post $post ): void {
 				</span>
 			</a>
 		<?php endif; ?>
+		<span class="simple-content-order-item-move">
+			<button type="button" class="button simple-content-order-move-up" disabled>
+				<span class="dashicons dashicons-arrow-up-alt2" aria-hidden="true"></span>
+				<span class="screen-reader-text">
+					<?php
+					/* translators: %s: post title. */
+					echo esc_html( sprintf( __( 'Move “%s” up', 'simple-content-order' ), $title ) );
+					?>
+				</span>
+			</button>
+			<button type="button" class="button simple-content-order-move-down" disabled>
+				<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
+				<span class="screen-reader-text">
+					<?php
+					/* translators: %s: post title. */
+					echo esc_html( sprintf( __( 'Move “%s” down', 'simple-content-order' ), $title ) );
+					?>
+				</span>
+			</button>
+		</span>
 	</li>
 	<?php
 }

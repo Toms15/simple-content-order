@@ -1,0 +1,71 @@
+/* Pagina Ordina: the list of posts in the ordine manuale. */
+
+.simple-content-order-list {
+	max-width: 960px;
+	margin: 1em 0 0;
+	padding: 0;
+	list-style: none;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+}
+
+.simple-content-order-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 0;
+	padding: 8px 12px;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.simple-content-order-item:last-child {
+	border-bottom: 0;
+}
+
+.simple-content-order-item-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.simple-content-order-status {
+	flex: none;
+	padding: 1px 8px;
+	border-radius: 10px;
+	background: #f0f0f1;
+	color: #3c434a;
+	font-size: 12px;
+	line-height: 1.8;
+}
+
+.simple-content-order-status-publish {
+	background: #edfaef;
+	color: #00450c;
+}
+
+.simple-content-order-status-future {
+	background: #f0f6fc;
+	color: #0a4b78;
+}
+
+.simple-content-order-status-draft,
+.simple-content-order-status-pending {
+	background: #fcf9e8;
+	color: #614200;
+}
+
+.simple-content-order-status-private {
+	background: #f6f7f7;
+	color: #50575e;
+}
+
+.simple-content-order-item-id {
+	flex: none;
+	color: #646970;
+	font-variant-numeric: tabular-nums;
+}
+
+.simple-content-order-item-edit {
+	flex: none;
+}

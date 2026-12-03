@@ -31,7 +31,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 	test.beforeEach( () => {
 		// Mark every listed post type as initialized, so saving here never rewrites
 		// menu_order of the site's posts (the afterEach puts the record back).
-		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book' ] );
+		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book', 'sco_issue', 'sco_note' ] );
 	} );
 
 	test.afterEach( () => {
@@ -58,7 +58,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		const values = await page.locator( CHECKBOXES ).evaluateAll( ( inputs ) =>
 			inputs.map( ( input ) => /** @type {HTMLInputElement} */ ( input ).value )
 		);
-		expect( values ).toEqual( [ 'post', 'sco_book' ] );
+		expect( values ).toEqual( [ 'post', 'sco_book', 'sco_issue', 'sco_note' ] );
 
 		const posts = page.locator( '#simple-content-order-post-types label', { has: page.locator( 'input[value="post"]' ) } );
 		await expect( posts ).toHaveText( /^\s*Posts\s+post\s*$/ );

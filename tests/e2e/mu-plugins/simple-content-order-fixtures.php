@@ -16,7 +16,8 @@ if ( defined( 'WP_TESTS_CONFIG_FILE_PATH' ) ) {
 }
 
 /**
- * Registers one post type for each eligibility case of the Impostazioni di ordinamento.
+ * Registers one post type for each eligibility case of the Impostazioni di ordinamento
+ * and for each place a post type menu can be.
  *
  * @return void
  */
@@ -43,8 +44,37 @@ function simple_content_order_fixtures_register_post_types(): void {
 			'show_ui' => false,
 		)
 	);
+	// Shown inside the menu of another plugin (see below), as many plugins do with their post types.
+	register_post_type(
+		'sco_issue',
+		array(
+			'label'        => 'Issues',
+			'show_ui'      => true,
+			'show_in_menu' => 'sco-fixture-plugin',
+		)
+	);
+	// Has an admin UI but no menu entry.
+	register_post_type(
+		'sco_note',
+		array(
+			'label'        => 'Notes',
+			'show_ui'      => true,
+			'show_in_menu' => false,
+		)
+	);
 }
 add_action( 'init', 'simple_content_order_fixtures_register_post_types' );
+
+/**
+ * Adds the top-level menu of a stand-in plugin, which hosts the Issues post type.
+ *
+ * @return void
+ */
+function simple_content_order_fixtures_add_plugin_menu(): void {
+	add_menu_page( 'Fixture plugin', 'Fixture plugin', 'edit_posts', 'sco-fixture-plugin', '__return_null' );
+	add_submenu_page( 'sco-fixture-plugin', 'Fixture settings', 'Fixture settings', 'edit_posts', 'sco-fixture-settings', '__return_null' );
+}
+add_action( 'admin_menu', 'simple_content_order_fixtures_add_plugin_menu' );
 
 /**
  * Installs an uploaded plugin zip under another folder name when a browser test asks for it.

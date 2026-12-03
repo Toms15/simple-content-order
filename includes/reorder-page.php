@@ -1,0 +1,362 @@
+<?php
+/**
+ * Pagina Ordina: the screen, next to "All items" of each post type ordinabile,
+ * that lists its posts in the ordine manuale.
+ *
+ * @package SimpleContentOrder
+ */
+
+namespace SimpleContentOrder;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Prefix of the slug of each Pagina Ordina; the post type slug follows it.
+ *
+ * The slug carries the post type because a post type can sit inside another
+ * plugin's menu, where the screen URL is `admin.php?page=<slug>` and holds
+ * nothing else that tells one post type from another.
+ */
+const REORDER_PAGE_PREFIX = 'simple-content-order-reorder-';
+
+/**
+ * Priority on `admin_menu` at which the Pagina Ordina entries are added.
+ *
+ * Late, so the "All items" entries of post types shown inside another plugin's
+ * menu (added by WordPress and by plugins at the default priority) are already
+ * in place.
+ */
+const REORDER_MENU_PRIORITY = 1000;
+
+/**
+ * Handle of the Pagina Ordina stylesheet.
+ */
+const REORDER_STYLE_HANDLE = 'simple-content-order-reorder';
+
+/**
+ * Returns the slug of the Pagina Ordina of a post type.
+ *
+ * @param string $post_type Post type slug.
+ * @return string Admin page slug.
+ */
+function get_reorder_page_slug( string $post_type ): string {
+	return REORDER_PAGE_PREFIX . $post_type;
+}
+
+/**
+ * Returns the title of the Pagina Ordina of a post type, e.g. "Reorder Posts".
+ *
+ * @param string $post_type Post type slug.
+ * @return string Title; empty if the post type is not registered.
+ */
+function get_reorder_page_title( string $post_type ): string {
+	$object = get_post_type_object( $post_type );
+	if ( ! $object ) {
+		return '';
+	}
+
+	/* translators: %s: post type plural name, e.g. "Posts". */
+	return sprintf( __( 'Reorder %s', 'simple-content-order' ), $object->labels->name );
+}
+
+/**
+ * Returns the capability that gives access to the Pagina Ordina of a post type.
+ *
+ * @param string $post_type Post type slug.
+ * @return string|null The post type's `edit_others_posts` capability, or null if
+ *                     the post type is not registered.
+ */
+function get_reorder_capability( string $post_type ): ?string {
+	$object = get_post_type_object( $post_type );
+
+	return $object ? $object->cap->edit_others_posts : null;
+}
+
+/**
+ * Tells whether the current user may open the Pagina Ordina of a post type.
+ *
+ * @param string $post_type Post type slug.
+ * @return bool True for a post type ordinabile whose `edit_others_posts` the user has.
+ */
+function current_user_can_reorder( string $post_type ): bool {
+	$capability = get_reorder_capability( $post_type );
+
+	return null !== $capability && is_sortable_post_type( $post_type ) && current_user_can( $capability );
+}
+
+/**
+ * Columns of the posts table read for the Pagina Ordina list.
+ *
+ * Enough for the row (title, status, ID), the ordine manuale and the edit
+ * capability checks; content and excerpt are left out so heavy posts don't
+ * weigh on the page.
+ */
+const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', 'post_title', 'post_status', 'post_name', 'post_type', 'menu_order' );
+
+/**
+ * Returns the posts of a post type in the ordine manuale.
+ *
+ * Every post in any status but trash and auto-draft, by `menu_order` ascending.
+ * Posts sharing a `menu_order` follow the initial order: newest first, then
+ * highest ID first.
+ *
+ * The posts are light: only the LIST_COLUMNS fields are filled (content,
+ * excerpt and the like are empty) and they are not added to the object cache.
+ * Pass them around as objects, not IDs: get_post() returns such an object as
+ * it is, while an ID loads the full post.
+ *
+ * They are for display only. Never pass them to wp_update_post() or anything
+ * that saves a post: the empty content and excerpt would be written over the
+ * real ones. Nor use them to detect conflicts: saving the ordine manuale and
+ * checking it has not changed must work on IDs and `menu_order` read again
+ * from the database.
+ *
+ * @param string $post_type Post type slug.
+ * @return \WP_Post[] Light posts, first to last.
+ */
+function get_manual_order_posts( string $post_type ): array {
+	global $wpdb;
+
+	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
+	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+	$columns      = implode( ', ', LIST_COLUMNS );
+
+	// WP_Query always selects every column, content included: ~1000 heavy posts could exhaust the memory.
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $columns is a constant list; $placeholders only holds %s.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read-only list for one admin screen, rendered right away.
+	$rows = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
+		$wpdb->prepare(
+			"SELECT {$columns} FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ({$placeholders}) ORDER BY menu_order ASC, post_date DESC, ID DESC",
+			$post_type,
+			...$statuses
+		)
+	);
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	return array_map(
+		static fn( object $row ): \WP_Post => new \WP_Post( sanitize_post( $row, 'raw' ) ),
+		(array) $rows
+	);
+}
+
+/**
+ * Returns the edit link of a post in the Pagina Ordina list, if the user may edit it.
+ *
+ * Works like get_edit_post_link(), filter included, but checks `edit_post`
+ * against the light post itself: get_edit_post_link() checks it against the ID,
+ * which would load each full post.
+ *
+ * @param \WP_Post $post Light post from get_manual_order_posts().
+ * @return string|null Edit URL, or null if the user can't edit the post.
+ */
+function get_reorder_item_edit_link( \WP_Post $post ): ?string {
+	$object = get_post_type_object( $post->post_type );
+	if ( ! $object || ! $object->_edit_link ) {
+		return null;
+	}
+
+	// Trade-off: core passes the post ID to `edit_post`, but map_meta_cap() would then
+	// reload each full post, one query per row. The light object goes through instead,
+	// since get_post() returns it as it is. A third-party `map_meta_cap` or `user_has_cap`
+	// filter that casts the argument to an int would get an object here. If that is ever
+	// reported, fall back to the ID and prime the posts cache in batches (`fields => ids`
+	// then _prime_post_caches()), freeing each batch once rendered.
+	if ( ! current_user_can( 'edit_post', $post ) ) {
+		return null;
+	}
+
+	$link = admin_url( sprintf( $object->_edit_link . '&action=edit', $post->ID ) );
+
+	/** This filter is documented in wp-includes/link-template.php */
+	$link = apply_filters( 'get_edit_post_link', $link, $post->ID, 'raw' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter, applied as get_edit_post_link() does.
+
+	return $link ? (string) $link : null;
+}
+
+/**
+ * Finds the admin menu holding the "All items" entry of a post type.
+ *
+ * @param string $post_type Post type slug.
+ * @return array{parent: string, position: int}|null Parent menu slug and the
+ *         position of "All items" in its submenu, or null if the post type has
+ *         no entry in the admin menu.
+ */
+function find_all_items_menu_entry( string $post_type ): ?array {
+	global $submenu;
+
+	// Posts' "All Posts" points to edit.php; every other post type's to edit.php?post_type=<slug>.
+	$all_items = 'post' === $post_type ? 'edit.php' : 'edit.php?post_type=' . $post_type;
+
+	foreach ( (array) $submenu as $parent => $entries ) {
+		$position = 0;
+		foreach ( (array) $entries as $entry ) {
+			if ( isset( $entry[2] ) && $all_items === $entry[2] ) {
+				return array(
+					'parent'   => (string) $parent,
+					'position' => $position,
+				);
+			}
+			++$position;
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Adds a "Reorder" entry right after "All items" for each post type ordinabile.
+ *
+ * The entry follows "All items" wherever it is: the post type's own menu or a
+ * menu of another plugin (`show_in_menu` set to its slug). A post type with no
+ * "All items" entry, because it has no menu, gets no entry either. Who sees the
+ * entry is up to its own capability, the post type's `edit_others_posts`.
+ *
+ * @return void
+ */
+function add_reorder_pages(): void {
+	foreach ( get_sortable_post_types() as $post_type ) {
+		$entry      = find_all_items_menu_entry( $post_type );
+		$capability = get_reorder_capability( $post_type );
+		if ( null === $entry || null === $capability ) {
+			continue;
+		}
+
+		$hook = add_submenu_page(
+			$entry['parent'],
+			get_reorder_page_title( $post_type ),
+			__( 'Reorder', 'simple-content-order' ),
+			$capability,
+			get_reorder_page_slug( $post_type ),
+			static function () use ( $post_type ): void {
+				render_reorder_page( $post_type );
+			},
+			$entry['position'] + 1
+		);
+
+		if ( $hook ) {
+			add_action(
+				'load-' . $hook,
+				static function () use ( $post_type ): void {
+					load_reorder_page( $post_type );
+				}
+			);
+		}
+	}
+}
+add_action( 'admin_menu', __NAMESPACE__ . '\add_reorder_pages', REORDER_MENU_PRIORITY );
+
+/**
+ * Prepares the Pagina Ordina of a post type, before WordPress prints anything.
+ *
+ * Refuses a user who may not reorder the post type, then retries the
+ * initialization of the ordine manuale if an earlier one failed, so the list
+ * starts from the initial order.
+ *
+ * @param string $post_type Post type slug.
+ * @return void
+ */
+function load_reorder_page( string $post_type ): void {
+	if ( ! current_user_can_reorder( $post_type ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'simple-content-order' ), 403 );
+	}
+
+	// A no-op once the post type is in the initialized record.
+	initialize_new_sortable_post_types( array( $post_type ) );
+
+	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_reorder_assets' );
+}
+
+/**
+ * Enqueues the Pagina Ordina assets.
+ *
+ * @return void
+ */
+function enqueue_reorder_assets(): void {
+	wp_enqueue_style(
+		REORDER_STYLE_HANDLE,
+		plugins_url( 'assets/css/reorder.css', PLUGIN_FILE ),
+		array(),
+		VERSION
+	);
+}
+
+/**
+ * Renders the Pagina Ordina of a post type.
+ *
+ * Runs after load_reorder_page(), which checks access.
+ *
+ * @param string $post_type Post type slug.
+ * @return void
+ */
+function render_reorder_page( string $post_type ): void {
+	$title = get_reorder_page_title( $post_type );
+	$posts = get_manual_order_posts( $post_type );
+	?>
+	<div class="wrap">
+		<h1 id="simple-content-order-title"><?php echo esc_html( $title ); ?></h1>
+
+		<?php if ( ! $posts ) : ?>
+			<p class="simple-content-order-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
+		<?php else : ?>
+			<ol
+				id="simple-content-order-list"
+				class="simple-content-order-list"
+				data-post-type="<?php echo esc_attr( $post_type ); ?>"
+				aria-labelledby="simple-content-order-title"
+			>
+				<?php
+				foreach ( $posts as $post ) {
+					render_reorder_item( $post );
+				}
+				?>
+			</ol>
+		<?php endif; ?>
+	</div>
+	<?php
+}
+
+/**
+ * Renders one row of the Pagina Ordina list.
+ *
+ * Each row is a list item carrying the post ID, so the reordering controls can
+ * move rows and read the new order back from the list.
+ *
+ * @param \WP_Post $post Light post from get_manual_order_posts().
+ * @return void
+ */
+function render_reorder_item( \WP_Post $post ): void {
+	$title = get_the_title( $post );
+	if ( '' === $title ) {
+		$title = __( '(no title)', 'simple-content-order' );
+	}
+
+	$status = get_post_status_object( $post->post_status );
+	$label  = $status ? $status->label : $post->post_status;
+	$edit   = get_reorder_item_edit_link( $post );
+	?>
+	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
+		<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>
+		<span class="simple-content-order-status simple-content-order-status-<?php echo esc_attr( sanitize_html_class( $post->post_status ) ); ?>"><?php echo esc_html( $label ); ?></span>
+		<span class="simple-content-order-item-id">
+			<?php
+			/* translators: %d: post ID. */
+			echo esc_html( sprintf( __( 'ID: %d', 'simple-content-order' ), $post->ID ) );
+			?>
+		</span>
+		<?php if ( $edit ) : ?>
+			<a class="simple-content-order-item-edit" href="<?php echo esc_url( $edit ); ?>">
+				<?php esc_html_e( 'Edit', 'simple-content-order' ); ?>
+				<span class="screen-reader-text">
+					<?php
+					/* translators: %s: post title. */
+					echo esc_html( sprintf( __( '“%s”', 'simple-content-order' ), $title ) );
+					?>
+				</span>
+			</a>
+		<?php endif; ?>
+	</li>
+	<?php
+}

@@ -14,6 +14,8 @@
 	"scripts": {
 		"env:start": "wp-env start",
 		"env:stop": "wp-env stop",
+		"build": "bash bin/build.sh",
+		"zip": "bash bin/build.sh --zip",
 		"lint:php": "vendor/bin/phpcs",
 		"test:plugin-check": "node bin/plugin-check.mjs",
 		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/simple-content-order vendor/bin/phpunit",

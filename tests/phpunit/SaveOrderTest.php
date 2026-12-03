@@ -33,6 +33,12 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
+		// The requests run admin_init, where WordPress checks WordPress.org for updates: a
+		// network failure there would fail the test. The hooks come back after each test.
+		remove_action( 'admin_init', '_maybe_update_core' );
+		remove_action( 'admin_init', '_maybe_update_plugins' );
+		remove_action( 'admin_init', '_maybe_update_themes' );
+
 		register_post_type(
 			'sco_test_flat',
 			array(
@@ -268,19 +274,23 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 		// Not printed, so the request still answers with JSON alone.
 		$shown = $wpdb->show_errors( true );
 
-		$result = save_manual_order( 'sco_test_flat', array_reverse( $ids ) );
-		$this->assertWPError( $result );
-		$this->assertSame( 'simple_content_order_write_failed', $result->get_error_code() );
+		try {
+			$result = save_manual_order( 'sco_test_flat', array_reverse( $ids ) );
+			$this->assertWPError( $result );
+			$this->assertSame( 'simple_content_order_write_failed', $result->get_error_code() );
 
-		$response = $this->request(
-			array(
-				'post_type' => 'sco_test_flat',
-				'nonce'     => wp_create_nonce( get_save_order_nonce_action( 'sco_test_flat' ) ),
-				'order'     => implode( ',', array_reverse( $ids ) ),
-			)
-		);
-		$wpdb->show_errors( $shown );
-		remove_filter( 'query', $break );
+			$response = $this->request(
+				array(
+					'post_type' => 'sco_test_flat',
+					'nonce'     => wp_create_nonce( get_save_order_nonce_action( 'sco_test_flat' ) ),
+					'order'     => implode( ',', array_reverse( $ids ) ),
+				)
+			);
+		} finally {
+			// Even when an assertion fails, so the next tests write and print errors as usual.
+			$wpdb->show_errors( $shown );
+			remove_filter( 'query', $break );
+		}
 
 		$this->assertFalse( $response['success'] );
 		$this->assertSame( 'The order could not be saved. Please try again.', $response['data']['message'] );

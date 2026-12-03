@@ -75,16 +75,15 @@ function initialize_manual_order( string $post_type ): int {
 
 	$posts = get_posts(
 		array(
-			'post_type'        => $post_type,
-			'post_status'      => $statuses,
-			'posts_per_page'   => -1,
-			'orderby'          => array(
+			'post_type'      => $post_type,
+			'post_status'    => $statuses,
+			'posts_per_page' => -1,
+			'orderby'        => array(
 				'date' => 'DESC',
 				'ID'   => 'DESC',
 			),
-			'fields'           => 'ids',
-			'suppress_filters' => true,
-			'no_found_rows'    => true,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
 		)
 	);
 

@@ -70,6 +70,30 @@
 	flex: none;
 }
 
+/* "Move up" and "Move down": one place at a time, from the keyboard too. */
+
+.simple-content-order-item-move {
+	display: flex;
+	flex: none;
+	gap: 4px;
+}
+
+.simple-content-order-item-move .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	padding: 0 4px;
+}
+
+.simple-content-order-list.ui-sortable .simple-content-order-item-move .button {
+	cursor: pointer;
+}
+
+.simple-content-order-list.ui-sortable .simple-content-order-item-move .button:disabled {
+	cursor: default;
+}
+
 /* Reordering: the "Save order" bar stays in view while the list scrolls. */
 
 .simple-content-order-actions {

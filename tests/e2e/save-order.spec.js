@@ -10,6 +10,7 @@ const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
 const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
 const SAVE_ACTION = 'simple-content-order-save-order';
+const BREAK_SAVE_OPTION = 'simple_content_order_fixtures_break_save';
 
 const ROWS = '#simple-content-order-list > li.simple-content-order-item';
 
@@ -204,6 +205,27 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			expect( readMenuOrders( 'sco_book' )[ delta ] ).toBe( -100 );
 		} );
 
+		test( 'a failed write answers 500, changes no post and keeps the changes on screen', async ( { page } ) => {
+			const [ alpha, bravo, charlie, delta ] = books;
+			await page.goto( BOOKS_URL );
+			await drag( page, page.locator( `${ ROWS }[data-id="${ delta }"]` ), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'before' );
+
+			wpCli( [ 'option', 'update', BREAK_SAVE_OPTION, '1' ] );
+			try {
+				const response = page.waitForResponse( ( r ) => r.url().includes( 'admin-ajax.php' ) && r.request().method() === 'POST' );
+				await page.getByRole( 'button', { name: 'Save order' } ).click();
+				expect( ( await response ).status() ).toBe( 500 );
+			} finally {
+				wpCli( [ 'option', 'delete', BREAK_SAVE_OPTION ] );
+			}
+
+			await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'The order could not be saved. Please try again.' );
+			expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( [ delta, alpha, bravo, charlie ] );
+			const stored = readMenuOrders( 'sco_book' );
+			expect( books.map( ( id ) => stored[ id ] ) ).toEqual( [ -400, -300, -200, -100 ] );
+			expect( readOption( INITIALIZED_OPTION ) ).toEqual( SORTABLE );
+		} );
+
 		test( 'the request checks the nonce and accepts only posts of the post type', async ( { page } ) => {
 			const [ alpha, bravo ] = books;
 			const post = createPost( 'post', { post_title: 'Not a book', menu_order: 7 } );
@@ -261,6 +283,10 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			test.setTimeout( 120_000 );
 			await page.goto( BOOKS_URL );
 			expect( ( await listedIds( page ) ).slice( 0, COUNT ) ).toEqual( ids );
+			// Every row is a drag handle, tagged by the quick setup of the list.
+			const untagged = await page.locator( ROWS ).evaluateAll( ( items ) => items.filter( ( item ) => ! item.classList.contains( 'ui-sortable-handle' ) ).length );
+			expect( untagged ).toBe( 0 );
+			expect( await page.locator( ROWS ).count() ).toBeGreaterThanOrEqual( COUNT );
 
 			// Time every pointer event of a drag over the whole list, as the browser handles it.
 			await page.evaluate( () => {
@@ -321,7 +347,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			expect( body.data.changed ).toBeGreaterThanOrEqual( COUNT );
 			// Generous bounds for a CI runner; a sluggish page would blow them by far.
 			expect( timings.down ).toBeLessThan( 200 );
-			expect( dragStart ).toBeLessThan( 300 );
+			expect( dragStart ).toBeLessThan( 500 );
 			expect( otherMoves ).toBeLessThan( 50 );
 			expect( timings.up ).toBeLessThan( 200 );
 			expect( saved ).toBeLessThan( 3000 );

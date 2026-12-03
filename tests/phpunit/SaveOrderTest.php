@@ -15,6 +15,8 @@ use function SimpleContentOrder\is_initialized_post_type;
 use function SimpleContentOrder\load_reorder_page;
 use function SimpleContentOrder\parse_submitted_order;
 use function SimpleContentOrder\save_manual_order;
+use function SimpleContentOrder\validate_manual_order;
+use function SimpleContentOrder\get_current_menu_orders;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
 use const SimpleContentOrder\SAVE_ORDER_ACTION;
@@ -210,6 +212,94 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 
 		$this->assertSame( 1, save_manual_order( 'sco_test_flat', array( $a, $b ) ) );
 		$this->assertSame( array( 0, 1 ), $this->stored_orders( array( $a, $b ) ) );
+	}
+
+	/**
+	 * Callbacks of clean_post_cache get each saved post as stored, with its new menu_order.
+	 */
+	public function test_clean_post_cache_callbacks_get_the_real_posts(): void {
+		$draft     = self::factory()->post->create(
+			array(
+				'post_type'   => 'sco_test_flat',
+				'post_status' => 'draft',
+				'post_title'  => 'A draft',
+				'post_name'   => 'a-draft-slug',
+				'post_date'   => '2023-05-06 07:08:09',
+				'menu_order'  => 0,
+			)
+		);
+		$published = $this->create_post( 1 );
+		// Cached with the old menu_order, as after the list was read in the same request.
+		get_post( $draft );
+
+		$seen   = array();
+		$record = static function ( int $id, \WP_Post $post ) use ( &$seen ): void {
+			$seen[ $id ] = $post;
+		};
+		add_action( 'clean_post_cache', $record, 10, 2 );
+		save_manual_order( 'sco_test_flat', array( $published, $draft ) );
+		remove_action( 'clean_post_cache', $record, 10 );
+
+		$this->assertEqualsCanonicalizing( array( $draft, $published ), array_keys( $seen ) );
+		$post = $seen[ $draft ];
+		$this->assertSame( 'draft', $post->post_status );
+		$this->assertSame( 'A draft', $post->post_title );
+		$this->assertSame( $this->stored( $draft, 'post_name' ), $post->post_name );
+		$this->assertSame( '2023-05-06 07:08:09', $post->post_date );
+		$this->assertSame( 1, $post->menu_order );
+		$this->assertSame( 0, $seen[ $published ]->menu_order );
+		$this->assertSame( 1, get_post( $draft )->menu_order );
+	}
+
+	/**
+	 * When the write fails nothing is saved and the post type is not recorded.
+	 */
+	public function test_failed_write_saves_nothing(): void {
+		global $wpdb;
+
+		$this->log_in( 'editor' );
+		update_option( INITIALIZED_OPTION, array( 'post' ), false );
+		$ids = array();
+		for ( $i = 0; $i < 5; $i++ ) {
+			$ids[] = $this->create_post( $i );
+		}
+		$break = static fn( string $query ): string => str_contains( $query, 'SET menu_order = CASE' ) ? str_replace( 'CASE ID', 'CASE no_such_column', $query ) : $query;
+		add_filter( 'query', $break );
+		// Not printed, so the request still answers with JSON alone.
+		$shown = $wpdb->show_errors( true );
+
+		$result = save_manual_order( 'sco_test_flat', array_reverse( $ids ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'simple_content_order_write_failed', $result->get_error_code() );
+
+		$response = $this->request(
+			array(
+				'post_type' => 'sco_test_flat',
+				'nonce'     => wp_create_nonce( get_save_order_nonce_action( 'sco_test_flat' ) ),
+				'order'     => implode( ',', array_reverse( $ids ) ),
+			)
+		);
+		$wpdb->show_errors( $shown );
+		remove_filter( 'query', $break );
+
+		$this->assertFalse( $response['success'] );
+		$this->assertSame( 'The order could not be saved. Please try again.', $response['data']['message'] );
+		$this->assertSame( range( 0, 4 ), $this->stored_orders( $ids ), 'No post changed.' );
+		$this->assertFalse( is_initialized_post_type( 'sco_test_flat' ) );
+	}
+
+	/**
+	 * Posts left out of the sent order keep their menu_order.
+	 */
+	public function test_posts_left_out_keep_their_menu_order(): void {
+		$a = $this->create_post( 0 );
+		$b = $this->create_post( 1 );
+		$c = $this->create_post( 5 );
+
+		$this->assertNull( validate_manual_order( 'sco_test_flat', array( $b, $a ), get_current_menu_orders( 'sco_test_flat' ) ) );
+		$this->assertSame( 2, save_manual_order( 'sco_test_flat', array( $b, $a ) ) );
+
+		$this->assertSame( array( 0, 1, 5 ), $this->stored_orders( array( $b, $a, $c ) ) );
 	}
 
 	/**
@@ -434,7 +524,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
-	 * Saving ~1000 posts that all change place takes a few queries, well within a request's time.
+	 * Saving ~1000 posts that all change place takes a bounded number of queries, well within a request's time.
 	 */
 	public function test_saving_1000_posts_is_fast(): void {
 		global $wpdb;
@@ -456,7 +546,8 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 		// The middle post of an even count moves too: 1000 changes.
 		$this->assertSame( $count, $result );
 		$this->assertSame( range( 0, $count - 1 ), $this->stored_orders( $reversed ) );
-		$this->assertLessThanOrEqual( 10, $queries, "Saving ran {$queries} queries." );
+		// Read, write, then one query per 100 posts to load them for the cache cleaning.
+		$this->assertLessThanOrEqual( 20, $queries, "Saving ran {$queries} queries." );
 		$this->assertLessThan( 2.0, $elapsed, sprintf( 'Saving took %.2f s.', $elapsed ) );
 	}
 }

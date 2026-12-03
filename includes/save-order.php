@@ -18,12 +18,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 const SAVE_ORDER_ACTION = 'simple-content-order-save-order';
 
 /**
- * Most posts written by one UPDATE statement while saving.
+ * Most posts whose cache is cleaned after one query that loads them in full.
  *
- * Keeps each statement, which carries two placeholders per post, well below
- * the database's packet size.
+ * The cleaned posts are loaded whole, content included, so callbacks of the
+ * `clean_post_cache` action get the real post: batches keep memory bounded
+ * when the posts are heavy.
  */
-const SAVE_ORDER_BATCH = 500;
+const CACHE_CLEAN_BATCH = 100;
 
 /**
  * Returns the nonce action of the "Save order" request of a post type.
@@ -111,28 +112,26 @@ function validate_manual_order( string $post_type, array $ids, array $current ):
 }
 
 /**
- * Builds the post object a just-saved post's cache is cleaned with.
+ * Cleans the cache of posts whose `menu_order` was just written.
  *
- * Given an ID, clean_post_cache() loads the full post first, one query per post:
- * with ~1000 posts, more than the save itself. Given a post object it uses it as
- * it is. Only what it reads is filled, ID and post type; `menu_order` is the new
- * one. Trade-off: callbacks of the `clean_post_cache` action get this light post,
- * so one that reads other fields from it finds them empty.
+ * Given an ID, clean_post_cache() loads the post one query at a time: with
+ * ~1000 posts, more than the save itself. Instead each batch is dropped from
+ * the cache and loaded again in one query, so clean_post_cache() finds the
+ * full, up-to-date post and hands it to the callbacks of its action.
  *
- * @param int    $id         Post ID.
- * @param string $post_type  Post type slug.
- * @param int    $menu_order New `menu_order`.
- * @return \WP_Post Light post, never cached or saved.
+ * @param int[] $ids Post IDs.
+ * @return void
  */
-function light_post_for_cache( int $id, string $post_type, int $menu_order ): \WP_Post {
-	return new \WP_Post(
-		(object) array(
-			'ID'         => $id,
-			'post_type'  => $post_type,
-			'menu_order' => $menu_order,
-			'filter'     => 'raw',
-		)
-	);
+function clean_saved_posts_cache( array $ids ): void {
+	foreach ( array_chunk( $ids, CACHE_CLEAN_BATCH ) as $batch ) {
+		// Cached copies still hold the old menu_order; _prime_post_caches() skips cached posts.
+		wp_cache_delete_multiple( $batch, 'posts' );
+		_prime_post_caches( $batch, false, false );
+
+		foreach ( $batch as $id ) {
+			clean_post_cache( $id );
+		}
+	}
 }
 
 /**
@@ -142,6 +141,8 @@ function light_post_for_cache( int $id, string $post_type, int $menu_order ): \W
  * posts whose stored `menu_order` differs are written, and nothing else in
  * them: not `post_modified`, so "last updated" dates, sitemaps and feeds stay
  * as they were, and no save hooks run. Each written post's cache is cleaned.
+ *
+ * The posts are written in one statement: if it fails, none of them changes.
  *
  * Any post of the post type left out of `$ids` keeps its `menu_order`.
  *
@@ -177,36 +178,40 @@ function save_manual_order( string $post_type, array $ids ): int|\WP_Error {
 		}
 	}
 
-	foreach ( array_chunk( $changes, SAVE_ORDER_BATCH, true ) as $batch ) {
-		$cases = implode( ' ', array_fill( 0, count( $batch ), 'WHEN %d THEN %d' ) );
-		$in    = implode( ', ', array_fill( 0, count( $batch ), '%d' ) );
+	if ( $changes ) {
+		$cases = implode( ' ', array_fill( 0, count( $changes ), 'WHEN %d THEN %d' ) );
+		$in    = implode( ', ', array_fill( 0, count( $changes ), '%d' ) );
 		$args  = array();
-		foreach ( $batch as $id => $position ) {
+		foreach ( $changes as $id => $position ) {
 			$args[] = $id;
 			$args[] = $position;
 		}
 
-		// One statement per batch instead of one per post: dragging the last post to the
-		// top changes every row. wp_update_post() is out: it bumps post_modified, runs
-		// every save hook and, with the light posts of the list, would blank the content.
+		// One statement for every changed post: dragging the last post to the top changes
+		// every row, and a single statement is atomic, so a failed save writes nothing
+		// (~33 bytes per post: 1000 posts take ~33 KB, far below max_allowed_packet).
+		// No transaction: START TRANSACTION would commit any transaction already open.
+		// wp_update_post() is out: it bumps post_modified, runs every save hook and, with
+		// the light posts of the list, would blank the content.
+		// A database error is still logged, but not printed: printed, it would break the JSON answer.
+		$shown = $wpdb->hide_errors();
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $cases and $in only hold %d placeholders, which the sniffs can't see.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes only menu_order; the post cache is cleaned right after.
 		$updated = $wpdb->query(
 			// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Two replacements per post for the CASE and one for the IN list, spread into the call.
 			$wpdb->prepare(
 				"UPDATE {$wpdb->posts} SET menu_order = CASE ID {$cases} END WHERE ID IN ({$in})",
-				...array_merge( $args, array_keys( $batch ) )
+				...array_merge( $args, array_keys( $changes ) )
 			)
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-
-		foreach ( $batch as $id => $position ) {
-			clean_post_cache( light_post_for_cache( $id, $post_type, $position ) );
-		}
+		$wpdb->show_errors( $shown );
 
 		if ( false === $updated ) {
 			return new \WP_Error( 'simple_content_order_write_failed', __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
 		}
+
+		clean_saved_posts_cache( array_keys( $changes ) );
 	}
 
 	mark_post_type_initialized( $post_type );

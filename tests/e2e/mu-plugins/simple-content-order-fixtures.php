@@ -104,3 +104,21 @@ function simple_content_order_fixtures_rename_uploaded_plugin( $source, string $
 	return trailingslashit( $renamed );
 }
 add_filter( 'upgrader_source_selection', 'simple_content_order_fixtures_rename_uploaded_plugin', 10, 2 );
+
+/**
+ * Makes the "Save order" write fail while a browser test asks for it.
+ *
+ * While the `simple_content_order_fixtures_break_save` option is set, the UPDATE that
+ * writes the ordine manuale is turned into one the database rejects.
+ *
+ * @param string $query SQL query.
+ * @return string Query to run.
+ */
+function simple_content_order_fixtures_break_save( string $query ): string {
+	if ( str_contains( $query, 'SET menu_order = CASE ID' ) && get_option( 'simple_content_order_fixtures_break_save' ) ) {
+		return str_replace( 'CASE ID', 'CASE simple_content_order_no_such_column', $query );
+	}
+
+	return $query;
+}
+add_filter( 'query', 'simple_content_order_fixtures_break_save' );

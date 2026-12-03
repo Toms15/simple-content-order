@@ -138,12 +138,17 @@
 	 */
 	$.widget( 'simpleContentOrder.simpleContentOrderSortable', $.ui.sortable, {
 		_setHandleClassName() {
-			this._removeClass( this.element.find( '.ui-sortable-handle' ), 'ui-sortable-handle' );
-			const handles = this.items.flatMap( ( item ) => {
-				const handle = item.instance.options.handle;
-				return ( handle ? item.item.find( handle ) : item.item ).get();
-			} );
-			this._addClass( $( handles ), 'ui-sortable-handle' );
+			try {
+				this._removeClass( this.element.find( '.ui-sortable-handle' ), 'ui-sortable-handle' );
+				const handles = this.items.flatMap( ( item ) => {
+					const handle = item.instance.options.handle;
+					return ( handle ? item.item.find( handle ) : item.item ).get();
+				} );
+				this._addClass( $( handles ), 'ui-sortable-handle' );
+			} catch ( error ) {
+				// A later jQuery UI may shape its items differently: slow beats broken.
+				return this._super();
+			}
 		},
 	} );
 

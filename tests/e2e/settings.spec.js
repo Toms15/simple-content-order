@@ -1,9 +1,11 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
 const { wpCli } = require( './utils/wp-cli' );
+const { readOption, restoreOption } = require( './utils/options' );
 
 const SETTINGS_URL = '/wp-admin/tools.php?page=simple-content-order';
 const OPTION = 'simple_content_order_post_types';
+const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
 const CHECKBOXES = `#simple-content-order-post-types input[type="checkbox"][name="${ OPTION }[]"]`;
 
 /**
@@ -12,29 +14,24 @@ const CHECKBOXES = `#simple-content-order-post-types input[type="checkbox"][name
  * @return {string[]|null} Saved slugs, or null when the option does not exist.
  */
 function savedPostTypes() {
-	// `option get` would return the registered default for a missing option.
-	const rows = JSON.parse( wpCli( [ 'option', 'list', `--search=${ OPTION }`, '--format=json' ] ) );
-	if ( ! rows.length ) {
-		return null;
-	}
-	return JSON.parse( wpCli( [ 'option', 'get', OPTION, '--format=json' ] ) );
+	return readOption( OPTION );
 }
 
 test.describe( 'Impostazioni di ordinamento', () => {
 	/** @type {string[]|null} */
 	let initial;
+	/** @type {string[]|null} */
+	let initialized;
 
 	test.beforeAll( () => {
 		initial = savedPostTypes();
+		initialized = readOption( INITIALIZED_OPTION );
 	} );
 
 	test.afterEach( () => {
-		// Leave the option as it was before the suite.
-		if ( initial === null ) {
-			wpCli( [ 'option', 'delete', OPTION ] );
-		} else {
-			wpCli( [ 'option', 'update', OPTION, JSON.stringify( initial ), '--format=json' ] );
-		}
+		// Leave the options as they were before the suite.
+		restoreOption( OPTION, initial );
+		restoreOption( INITIALIZED_OPTION, initialized );
 	} );
 
 	test( 'is listed under Tools', async ( { page } ) => {

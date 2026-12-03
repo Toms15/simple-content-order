@@ -22,6 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 const VERSION     = '0.1.0';
 const PLUGIN_FILE = __FILE__;
 
+require_once __DIR__ . '/includes/settings.php';
+
 /**
  * Registers the plugin translations, so bundled language files are found.
  *

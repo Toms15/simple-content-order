@@ -28,6 +28,12 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		initialized = readOption( INITIALIZED_OPTION );
 	} );
 
+	test.beforeEach( () => {
+		// Mark every listed post type as initialized, so saving here never rewrites
+		// menu_order of the site's posts (the afterEach puts the record back).
+		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book' ] );
+	} );
+
 	test.afterEach( () => {
 		// Leave the options as they were before the suite.
 		restoreOption( OPTION, initial );

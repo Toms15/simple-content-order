@@ -11,6 +11,7 @@ use WP_UnitTestCase;
 
 use function SimpleContentOrder\get_initialized_post_types;
 use function SimpleContentOrder\initialize_manual_order;
+use function SimpleContentOrder\initialize_new_sortable_post_types;
 use function SimpleContentOrder\is_initialized_post_type;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
@@ -238,6 +239,81 @@ class InitialOrderTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'post', 'sco_test_flat' ), get_option( SETTINGS_OPTION ) );
 		$this->assertSame( 0, $this->menu_order( $older ) );
 		$this->assertSame( 1, $this->menu_order( $newer ) );
+	}
+
+	/**
+	 * Post types that are not eligible, or not registered yet (as before `init`),
+	 * are neither initialized nor recorded.
+	 */
+	public function test_ineligible_post_types_are_not_initialized_or_recorded(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'menu_order' => 30,
+			)
+		);
+		$flat = $this->create_post( '2020-01-01 10:00:00', 'publish', 50 );
+
+		// The raw value an early save, before the sanitizer runs, would store.
+		initialize_new_sortable_post_types( array( 'page', 'not_registered', 'attachment' ) );
+		$this->assertSame( 30, $this->menu_order( $page ) );
+		$this->assertSame( array(), get_initialized_post_types() );
+
+		unregister_post_type( 'sco_test_flat' );
+		initialize_new_sortable_post_types( array( 'sco_test_flat' ) );
+		$this->assertSame( array(), get_initialized_post_types() );
+		$this->assertSame( 50, $this->menu_order( $flat ) );
+
+		// Once the post type is registered, the next save initializes it.
+		$this->register_flat_post_type();
+		update_option( SETTINGS_OPTION, array( 'sco_test_flat' ) );
+		$this->assertSame( 0, $this->menu_order( $flat ) );
+		$this->assertSame( array( 'sco_test_flat' ), get_initialized_post_types() );
+	}
+
+	/**
+	 * A slug recorded by a concurrent save while this one initializes is kept.
+	 */
+	public function test_concurrent_save_does_not_drop_recorded_slugs(): void {
+		$this->create_post( '2020-01-01 10:00:00', 'publish', 50 );
+
+		$concurrent = static function () {
+			update_option( INITIALIZED_OPTION, array( 'sco_test_other' ), false );
+		};
+		add_action( 'clean_post_cache', $concurrent );
+		update_option( SETTINGS_OPTION, array( 'sco_test_flat' ) );
+		remove_action( 'clean_post_cache', $concurrent );
+
+		$this->assertSame( array( 'sco_test_other', 'sco_test_flat' ), get_initialized_post_types() );
+	}
+
+	/**
+	 * When a write fails the post type stays out of the record, so the next save retries.
+	 */
+	public function test_failed_write_is_not_recorded_and_is_retried(): void {
+		global $wpdb;
+
+		$older = $this->create_post( '2020-01-01 10:00:00', 'publish', 50 );
+		$newer = $this->create_post( '2024-01-01 10:00:00', 'publish', 50 );
+
+		$break = static function ( $query ) use ( $wpdb ) {
+			return str_starts_with( $query, "UPDATE `{$wpdb->posts}` SET `menu_order`" ) ? 'UPDATE simple_content_order_missing_table SET x = 1' : $query;
+		};
+		add_filter( 'query', $break );
+		$suppressed = $wpdb->suppress_errors( true );
+		update_option( SETTINGS_OPTION, array( 'sco_test_flat' ) );
+		$wpdb->suppress_errors( $suppressed );
+		remove_filter( 'query', $break );
+
+		$this->assertFalse( is_initialized_post_type( 'sco_test_flat' ) );
+		$this->assertSame( 50, $this->menu_order( $newer ) );
+
+		update_option( SETTINGS_OPTION, array() );
+		update_option( SETTINGS_OPTION, array( 'sco_test_flat' ) );
+
+		$this->assertTrue( is_initialized_post_type( 'sco_test_flat' ) );
+		$this->assertSame( 0, $this->menu_order( $newer ) );
+		$this->assertSame( 1, $this->menu_order( $older ) );
 	}
 
 	/**

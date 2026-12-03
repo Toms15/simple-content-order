@@ -29,6 +29,33 @@ function setMenuOrder( id, order ) {
 }
 
 /**
+ * Reads the menu_order of every Book, in any status.
+ *
+ * @return {Array<{ID: number, menu_order: number}>}
+ */
+function bookOrders() {
+	return JSON.parse(
+		wpCli( [ 'post', 'list', '--post_type=sco_book', '--post_status=any,trash,auto-draft', '--fields=ID,menu_order', '--format=json' ] )
+	);
+}
+
+/**
+ * Puts back the menu_order read with bookOrders(), without touching post_modified.
+ *
+ * @param {Array<{ID: number, menu_order: number}>} posts
+ */
+function restoreMenuOrders( posts ) {
+	if ( ! posts.length ) {
+		return;
+	}
+	const pairs = posts.map( ( post ) => `${ Number( post.ID ) }=>${ Number( post.menu_order ) }` ).join( ',' );
+	wpCli( [
+		'eval',
+		`global $wpdb; foreach ( array( ${ pairs } ) as $id => $order ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => $order ), array( 'ID' => $id ) ); clean_post_cache( $id ); }`,
+	] );
+}
+
+/**
  * Saves the Impostazioni di ordinamento with Books checked or not.
  *
  * @param {import('@playwright/test').Page} page
@@ -48,10 +75,14 @@ test.describe( 'Initial manual order', () => {
 	let initialized;
 	/** @type {Record<string, number>} */
 	let books = {};
+	/** @type {Array<{ID: number, menu_order: number}>} */
+	let existing = [];
 
 	test.beforeEach( () => {
 		sortable = readOption( OPTION );
 		initialized = readOption( INITIALIZED_OPTION );
+		// Enabling Books reorders the Books the site already has: remember their order.
+		existing = bookOrders();
 		// Start from a Books post type that has never been ordinabile.
 		restoreOption( OPTION, null );
 		restoreOption( INITIALIZED_OPTION, null );
@@ -83,6 +114,7 @@ test.describe( 'Initial manual order', () => {
 		if ( ids.length ) {
 			wpCli( [ 'post', 'delete', ...ids, '--force' ] );
 		}
+		restoreMenuOrders( existing );
 		restoreOption( OPTION, sortable );
 		restoreOption( INITIALIZED_OPTION, initialized );
 	} );
@@ -90,23 +122,28 @@ test.describe( 'Initial manual order', () => {
 	test( 'the first enabling orders posts by date, newest first; re-enabling keeps the order', async ( { page } ) => {
 		await saveBooks( page, true );
 
-		// Relative positions, in case the site has other Books.
-		const newest = menuOrder( books.newest );
-		expect( menuOrder( books.draft ) ).toBe( newest + 1 );
-		expect( menuOrder( books.oldest ) ).toBe( newest + 2 );
+		// Compare positions, not exact values: the site may have other Books.
+		const before = {
+			newest: menuOrder( books.newest ),
+			draft: menuOrder( books.draft ),
+			oldest: menuOrder( books.oldest ),
+		};
+		expect( before.newest ).toBeLessThan( before.draft );
+		expect( before.draft ).toBeLessThan( before.oldest );
 		expect( menuOrder( books.trashed ) ).toBe( 50 );
 
-		// The user puts the oldest post first, then disables and re-enables Books.
-		setMenuOrder( books.oldest, newest );
-		setMenuOrder( books.newest, newest + 2 );
+		// The user swaps the newest and the oldest post, then disables and re-enables Books.
+		setMenuOrder( books.oldest, before.newest );
+		setMenuOrder( books.newest, before.oldest );
+		const reordered = { ...before, newest: before.oldest, oldest: before.newest };
 
 		await saveBooks( page, false );
-		expect( menuOrder( books.oldest ) ).toBe( newest );
-		expect( menuOrder( books.newest ) ).toBe( newest + 2 );
+		expect( menuOrder( books.oldest ) ).toBe( reordered.oldest );
+		expect( menuOrder( books.newest ) ).toBe( reordered.newest );
 
 		await saveBooks( page, true );
-		expect( menuOrder( books.oldest ) ).toBe( newest );
-		expect( menuOrder( books.draft ) ).toBe( newest + 1 );
-		expect( menuOrder( books.newest ) ).toBe( newest + 2 );
+		expect( menuOrder( books.oldest ) ).toBe( reordered.oldest );
+		expect( menuOrder( books.draft ) ).toBe( reordered.draft );
+		expect( menuOrder( books.newest ) ).toBe( reordered.newest );
 	} );
 } );

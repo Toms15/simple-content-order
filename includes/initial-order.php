@@ -66,62 +66,57 @@ function is_initialized_post_type( string $post_type ): bool {
  * makes sure it happens only once per post type.
  *
  * @param string $post_type Post type slug.
- * @return int Number of posts whose `menu_order` was changed.
+ * @return int|false Number of posts whose `menu_order` was changed, or false if
+ *                   writing any of them failed.
  */
-function initialize_manual_order( string $post_type ): int {
+function initialize_manual_order( string $post_type ): int|false {
 	global $wpdb;
 
 	$statuses = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
 
 	$posts = get_posts(
 		array(
-			'post_type'      => $post_type,
-			'post_status'    => $statuses,
-			'posts_per_page' => -1,
-			'orderby'        => array(
+			'post_type'              => $post_type,
+			'post_status'            => $statuses,
+			'posts_per_page'         => -1,
+			'orderby'                => array(
 				'date' => 'DESC',
 				'ID'   => 'DESC',
 			),
-			'fields'         => 'ids',
-			'no_found_rows'  => true,
+			'no_found_rows'          => true,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
 		)
 	);
 
-	if ( ! $posts ) {
-		return 0;
-	}
-
-	// One query reads the current positions, so unchanged posts cost nothing.
-	$ids          = array_map( 'intval', $posts );
-	$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads menu_order of the posts just queried; no WordPress API returns it without loading every post.
-	$current = $wpdb->get_results(
-		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders holds one %d per ID.
-		$wpdb->prepare( "SELECT ID, menu_order FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} )", $ids ),
-		OBJECT_K
-	);
-
 	$changed = 0;
+	$failed  = false;
 
-	foreach ( $ids as $position => $id ) {
-		if ( isset( $current[ $id ] ) && (int) $current[ $id ]->menu_order === $position ) {
+	foreach ( array_values( $posts ) as $position => $post ) {
+		if ( (int) $post->menu_order === $position ) {
 			continue;
 		}
 
-		// wp_update_post() would run every save hook and create a revision per post.
+		// wp_update_post() would bump post_modified of every post (visible in "last
+		// updated" dates, sitemaps and feeds) and run every save hook.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes only menu_order; the post cache is cleaned right after.
-		$wpdb->update( $wpdb->posts, array( 'menu_order' => $position ), array( 'ID' => $id ), array( '%d' ), array( '%d' ) );
-		clean_post_cache( $id );
+		$updated = $wpdb->update( $wpdb->posts, array( 'menu_order' => $position ), array( 'ID' => $post->ID ), array( '%d' ), array( '%d' ) );
+		if ( false === $updated ) {
+			$failed = true;
+			continue;
+		}
+
+		clean_post_cache( $post->ID );
 		++$changed;
 	}
 
-	return $changed;
+	return $failed ? false : $changed;
 }
 
 /**
  * Initializes the ordine manuale of the post types ordinabili seen for the first time.
  *
- * Each post type in the list that is not in the initialized record is
+ * Each eligible post type in the list that is not in the initialized record is
  * initialized and added to the record; the others are left as they are.
  *
  * @param mixed $post_types Slugs of the post types ordinabili, as saved.
@@ -132,19 +127,30 @@ function initialize_new_sortable_post_types( mixed $post_types ): void {
 		return;
 	}
 
-	$initialized = get_initialized_post_types();
-	$new         = array_diff( array_filter( $post_types, 'is_string' ), $initialized );
+	// Before `init` no post type is eligible, so nothing is initialized or recorded
+	// until a later save; anything not eligible (e.g. Pages) is never touched.
+	$eligible = array_intersect( array_keys( get_eligible_post_types() ), $post_types );
+	$new      = array_diff( $eligible, get_initialized_post_types() );
 
 	if ( ! $new ) {
 		return;
 	}
 
+	$done = array();
 	foreach ( $new as $post_type ) {
-		initialize_manual_order( $post_type );
-		$initialized[] = $post_type;
+		// A post type whose initialization failed stays out of the record, so the next save retries it.
+		if ( false !== initialize_manual_order( $post_type ) ) {
+			$done[] = $post_type;
+		}
 	}
 
-	update_option( INITIALIZED_OPTION, array_values( array_unique( $initialized ) ), false );
+	if ( ! $done ) {
+		return;
+	}
+
+	// Re-read the record right before writing it, so a concurrent save can't drop its slugs.
+	$initialized = array_values( array_unique( array_merge( get_initialized_post_types(), $done ) ) );
+	update_option( INITIALIZED_OPTION, $initialized, false );
 }
 
 /**

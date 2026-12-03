@@ -138,7 +138,7 @@ function initialize_new_sortable_post_types( mixed $post_types ): void {
 
 	$done = array();
 	foreach ( $new as $post_type ) {
-		// A post type whose initialization failed stays out of the record, so the next save retries it.
+		// A post type whose initialization failed stays out of the record, so the next change of the sortable post types retries it.
 		if ( false !== initialize_manual_order( $post_type ) ) {
 			$done[] = $post_type;
 		}

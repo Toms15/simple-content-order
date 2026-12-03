@@ -25,6 +25,7 @@ const PLUGIN_FILE = __FILE__;
 require_once __DIR__ . '/includes/settings.php';
 require_once __DIR__ . '/includes/initial-order.php';
 require_once __DIR__ . '/includes/reorder-page.php';
+require_once __DIR__ . '/includes/save-order.php';
 
 /**
  * Registers the plugin translations, so bundled language files are found.

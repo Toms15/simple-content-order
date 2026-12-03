@@ -69,3 +69,54 @@
 .simple-content-order-item-edit {
 	flex: none;
 }
+
+/* Reordering: the "Save order" bar stays in view while the list scrolls. */
+
+.simple-content-order-actions {
+	position: sticky;
+	top: 32px;
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	max-width: 960px;
+	padding: 8px 0;
+	background: #f0f0f1;
+}
+
+.simple-content-order-actions .spinner {
+	float: none;
+	margin: 0;
+}
+
+.simple-content-order-actions .simple-content-order-notice {
+	margin: 0;
+}
+
+.simple-content-order-actions .simple-content-order-notice[hidden] {
+	display: none;
+}
+
+.simple-content-order-list.ui-sortable .simple-content-order-item {
+	cursor: move;
+}
+
+.simple-content-order-item.ui-sortable-helper {
+	background: #fff;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.simple-content-order-placeholder {
+	margin: 0;
+	border: 1px dashed #8c8f94;
+	background: #f6f7f7;
+	visibility: visible !important;
+}
+
+@media screen and (max-width: 782px) {
+
+	.simple-content-order-actions {
+		top: 46px;
+	}
+}

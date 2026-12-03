@@ -130,16 +130,23 @@ test.describe( 'Pagina Ordina', () => {
 		await expect( page.locator( '#toplevel_page_sco-fixture-plugin .wp-submenu li.current a' ) ).toHaveText( 'Reorder' );
 	} );
 
-	test( 'loads its stylesheet only on the Pagina Ordina', async ( { page } ) => {
+	test( 'loads its stylesheet and script only on the Pagina Ordina', async ( { page } ) => {
 		const STYLESHEET = 'link#simple-content-order-reorder-css';
+		const SCRIPT = 'script#simple-content-order-reorder-js';
 
 		await page.goto( BOOKS_URL );
 		await expect( page.locator( STYLESHEET ) ).toHaveCount( 1 );
 		await expect( page.locator( STYLESHEET ) ).toHaveAttribute( 'href', /\/simple-content-order\/assets\/css\/reorder\.css\?ver=\d+\.\d+\.\d+$/ );
+		await expect( page.locator( SCRIPT ) ).toHaveCount( 1 );
+		await expect( page.locator( SCRIPT ) ).toHaveAttribute( 'src', /\/simple-content-order\/assets\/js\/reorder\.js\?ver=\d+\.\d+\.\d+$/ );
+		// Its dependencies come from WordPress itself.
+		await expect( page.locator( 'script#jquery-ui-sortable-js' ) ).toHaveAttribute( 'src', /\/wp-includes\/js\/jquery\/ui\/sortable(\.min)?\.js/ );
+		await expect( page.locator( 'script[src]:not([src*="/wp-includes/"]):not([src*="/wp-admin/"])' ) ).toHaveCount( 1 );
 
 		for ( const url of [ '/wp-admin/', '/wp-admin/edit.php', '/wp-admin/edit.php?post_type=sco_book', '/wp-admin/tools.php?page=simple-content-order' ] ) {
 			await page.goto( url );
 			await expect( page.locator( STYLESHEET ), url ).toHaveCount( 0 );
+			await expect( page.locator( SCRIPT ), url ).toHaveCount( 0 );
 		}
 	} );
 
@@ -213,7 +220,7 @@ test.describe( 'Pagina Ordina', () => {
 				await expect( edit ).toHaveAttribute( 'href', new RegExp( `/wp-admin/post\\.php\\?post=${ id }&action=edit$` ) );
 			}
 
-			// Read-only: no pagination, no form.
+			// No pagination and no form: the order is saved with a button.
 			await expect( page.locator( '.tablenav-pages, .pagination-links' ) ).toHaveCount( 0 );
 			await expect( page.locator( '.wrap form' ) ).toHaveCount( 0 );
 

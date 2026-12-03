@@ -297,9 +297,9 @@ class ReorderPageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Loading the page for a user with access enqueues its stylesheet, versioned.
+	 * Loading the page for a user with access enqueues its stylesheet and script, versioned.
 	 */
-	public function test_page_load_enqueues_the_stylesheet(): void {
+	public function test_page_load_enqueues_the_assets(): void {
 		$this->log_in( 'editor' );
 
 		load_reorder_page( 'sco_test_flat' );
@@ -312,6 +312,16 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( '/simple-content-order/assets/css/reorder.css', $style->src );
 		$this->assertSame( \SimpleContentOrder\VERSION, $style->ver );
 		wp_dequeue_style( 'simple-content-order-reorder' );
+
+		// The script relies only on libraries bundled with WordPress, and is translatable.
+		$this->assertTrue( wp_script_is( 'simple-content-order-reorder', 'enqueued' ) );
+		$script = wp_scripts()->registered['simple-content-order-reorder'];
+		$this->assertStringEndsWith( '/simple-content-order/assets/js/reorder.js', $script->src );
+		$this->assertSame( \SimpleContentOrder\VERSION, $script->ver );
+		$this->assertSame( array( 'jquery', 'jquery-ui-sortable', 'wp-a11y', 'wp-i18n' ), $script->deps );
+		$this->assertSame( 'simple-content-order', $script->textdomain );
+		$this->assertSame( 1, $script->extra['group'] ?? null, 'Printed in the footer.' );
+		wp_dequeue_script( 'simple-content-order-reorder' );
 	}
 
 	/**
@@ -417,6 +427,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'No posts found.', $html );
 		$this->assertStringNotContainsString( 'simple-content-order-list', $html );
+		$this->assertStringNotContainsString( 'simple-content-order-save', $html, 'Nothing to save.' );
 	}
 
 	/**

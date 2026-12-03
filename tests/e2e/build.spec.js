@@ -66,6 +66,7 @@ test.describe( 'Distributable package', () => {
 		const files = listFiles( BUILD_DIR );
 		expect( files ).toContain( 'includes/settings.php' );
 		expect( files ).toContain( 'assets/css/reorder.css' );
+		expect( files ).toContain( 'assets/js/reorder.js' );
 		for ( const file of files ) {
 			expect( tracked ).toContain( file );
 			expect( fs.readFileSync( path.join( BUILD_DIR, file ) ) ).toEqual( fs.readFileSync( path.join( ROOT, file ) ) );

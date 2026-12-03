@@ -87,32 +87,77 @@ function current_user_can_reorder( string $post_type ): bool {
 }
 
 /**
+ * Columns of the posts table read for the Pagina Ordina list.
+ *
+ * Enough for the row (title, status, ID), the ordine manuale and the edit
+ * capability checks; content and excerpt are left out so heavy posts don't
+ * weigh on the page.
+ */
+const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', 'post_title', 'post_status', 'post_name', 'post_type', 'menu_order' );
+
+/**
  * Returns the posts of a post type in the ordine manuale.
  *
  * Every post in any status but trash and auto-draft, by `menu_order` ascending.
  * Posts sharing a `menu_order` follow the initial order: newest first, then
  * highest ID first.
  *
+ * The posts are light: only the LIST_COLUMNS fields are filled (content,
+ * excerpt and the like are empty) and they are not added to the object cache.
+ * Pass them around as objects, not IDs: get_post() returns such an object as
+ * it is, while an ID loads the full post.
+ *
  * @param string $post_type Post type slug.
- * @return \WP_Post[] Posts, first to last.
+ * @return \WP_Post[] Light posts, first to last.
  */
 function get_manual_order_posts( string $post_type ): array {
-	return get_posts(
-		array(
-			'post_type'              => $post_type,
-			'post_status'            => array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) ),
-			'posts_per_page'         => -1,
-			'orderby'                => array(
-				'menu_order' => 'ASC',
-				'date'       => 'DESC',
-				'ID'         => 'DESC',
-			),
-			'ignore_sticky_posts'    => true,
-			'no_found_rows'          => true,
-			'update_post_meta_cache' => false,
-			'update_post_term_cache' => false,
+	global $wpdb;
+
+	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
+	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+	$columns      = implode( ', ', LIST_COLUMNS );
+
+	// WP_Query always selects every column, content included: ~1000 heavy posts could exhaust the memory.
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $columns is a constant list; $placeholders only holds %s.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read-only list for one admin screen, rendered right away.
+	$rows = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
+		$wpdb->prepare(
+			"SELECT {$columns} FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ({$placeholders}) ORDER BY menu_order ASC, post_date DESC, ID DESC",
+			$post_type,
+			...$statuses
 		)
 	);
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	return array_map(
+		static fn( object $row ): \WP_Post => new \WP_Post( sanitize_post( $row, 'raw' ) ),
+		(array) $rows
+	);
+}
+
+/**
+ * Returns the edit link of a post in the Pagina Ordina list, if the user may edit it.
+ *
+ * Works like get_edit_post_link(), filter included, but checks `edit_post`
+ * against the light post itself: get_edit_post_link() checks it against the ID,
+ * which would load each full post.
+ *
+ * @param \WP_Post $post Light post from get_manual_order_posts().
+ * @return string|null Edit URL, or null if the user can't edit the post.
+ */
+function get_reorder_item_edit_link( \WP_Post $post ): ?string {
+	$object = get_post_type_object( $post->post_type );
+	if ( ! $object || ! $object->_edit_link || ! current_user_can( 'edit_post', $post ) ) {
+		return null;
+	}
+
+	$link = admin_url( sprintf( $object->_edit_link . '&action=edit', $post->ID ) );
+
+	/** This filter is documented in wp-includes/link-template.php */
+	$link = apply_filters( 'get_edit_post_link', $link, $post->ID, 'raw' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter, applied as get_edit_post_link() does.
+
+	return $link ? (string) $link : null;
 }
 
 /**
@@ -150,8 +195,8 @@ function find_all_items_menu_entry( string $post_type ): ?array {
  *
  * The entry follows "All items" wherever it is: the post type's own menu or a
  * menu of another plugin (`show_in_menu` set to its slug). A post type with no
- * "All items" entry, because it has no menu or the user can't see it, gets no
- * entry either.
+ * "All items" entry, because it has no menu, gets no entry either. Who sees the
+ * entry is up to its own capability, the post type's `edit_others_posts`.
  *
  * @return void
  */
@@ -176,18 +221,35 @@ function add_reorder_pages(): void {
 		);
 
 		if ( $hook ) {
-			add_action( 'load-' . $hook, __NAMESPACE__ . '\on_load_reorder_page' );
+			add_action(
+				'load-' . $hook,
+				static function () use ( $post_type ): void {
+					load_reorder_page( $post_type );
+				}
+			);
 		}
 	}
 }
 add_action( 'admin_menu', __NAMESPACE__ . '\add_reorder_pages', REORDER_MENU_PRIORITY );
 
 /**
- * Prepares a Pagina Ordina before WordPress prints the admin header.
+ * Prepares the Pagina Ordina of a post type, before WordPress prints anything.
  *
+ * Refuses a user who may not reorder the post type, then retries the
+ * initialization of the ordine manuale if an earlier one failed, so the list
+ * starts from the initial order.
+ *
+ * @param string $post_type Post type slug.
  * @return void
  */
-function on_load_reorder_page(): void {
+function load_reorder_page( string $post_type ): void {
+	if ( ! current_user_can_reorder( $post_type ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'simple-content-order' ), 403 );
+	}
+
+	// A no-op once the post type is in the initialized record.
+	initialize_new_sortable_post_types( array( $post_type ) );
+
 	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\enqueue_reorder_assets' );
 }
 
@@ -208,25 +270,17 @@ function enqueue_reorder_assets(): void {
 /**
  * Renders the Pagina Ordina of a post type.
  *
- * Before reading the list it retries the initialization of the ordine manuale
- * if an earlier one failed, so the list starts from the initial order.
+ * Runs after load_reorder_page(), which checks access.
  *
  * @param string $post_type Post type slug.
  * @return void
  */
 function render_reorder_page( string $post_type ): void {
-	if ( ! current_user_can_reorder( $post_type ) ) {
-		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'simple-content-order' ), 403 );
-	}
-
-	// A no-op once the post type is in the initialized record.
-	initialize_new_sortable_post_types( array( $post_type ) );
-
 	$title = get_reorder_page_title( $post_type );
 	$posts = get_manual_order_posts( $post_type );
 	?>
 	<div class="wrap">
-		<h1><?php echo esc_html( $title ); ?></h1>
+		<h1 id="simple-content-order-title"><?php echo esc_html( $title ); ?></h1>
 
 		<?php if ( ! $posts ) : ?>
 			<p class="simple-content-order-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
@@ -235,7 +289,7 @@ function render_reorder_page( string $post_type ): void {
 				id="simple-content-order-list"
 				class="simple-content-order-list"
 				data-post-type="<?php echo esc_attr( $post_type ); ?>"
-				aria-label="<?php echo esc_attr( $title ); ?>"
+				aria-labelledby="simple-content-order-title"
 			>
 				<?php
 				foreach ( $posts as $post ) {
@@ -254,7 +308,7 @@ function render_reorder_page( string $post_type ): void {
  * Each row is a list item carrying the post ID, so the reordering controls can
  * move rows and read the new order back from the list.
  *
- * @param \WP_Post $post Post.
+ * @param \WP_Post $post Light post from get_manual_order_posts().
  * @return void
  */
 function render_reorder_item( \WP_Post $post ): void {
@@ -265,7 +319,7 @@ function render_reorder_item( \WP_Post $post ): void {
 
 	$status = get_post_status_object( $post->post_status );
 	$label  = $status ? $status->label : $post->post_status;
-	$edit   = get_edit_post_link( $post->ID );
+	$edit   = get_reorder_item_edit_link( $post );
 	?>
 	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
 		<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>

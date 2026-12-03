@@ -130,6 +130,19 @@ test.describe( 'Pagina Ordina', () => {
 		await expect( page.locator( '#toplevel_page_sco-fixture-plugin .wp-submenu li.current a' ) ).toHaveText( 'Reorder' );
 	} );
 
+	test( 'loads its stylesheet only on the Pagina Ordina', async ( { page } ) => {
+		const STYLESHEET = 'link#simple-content-order-reorder-css';
+
+		await page.goto( BOOKS_URL );
+		await expect( page.locator( STYLESHEET ) ).toHaveCount( 1 );
+		await expect( page.locator( STYLESHEET ) ).toHaveAttribute( 'href', /\/simple-content-order\/assets\/css\/reorder\.css\?ver=\d+\.\d+\.\d+$/ );
+
+		for ( const url of [ '/wp-admin/', '/wp-admin/edit.php', '/wp-admin/edit.php?post_type=sco_book', '/wp-admin/tools.php?page=simple-content-order' ] ) {
+			await page.goto( url );
+			await expect( page.locator( STYLESHEET ), url ).toHaveCount( 0 );
+		}
+	} );
+
 	test( 'adds no entry for a post type without a menu or not ordinabile', async ( { page } ) => {
 		setSortable( [ 'post', 'sco_note' ] );
 		await page.goto( '/wp-admin/' );
@@ -173,6 +186,10 @@ test.describe( 'Pagina Ordina', () => {
 			await page.goto( BOOKS_URL );
 
 			const list = page.locator( 'ol#simple-content-order-list' );
+			// The list is named by the page heading.
+			await expect( page.getByRole( 'list', { name: 'Reorder Books' } ) ).toHaveAttribute( 'id', 'simple-content-order-list' );
+			await expect( list ).toHaveAttribute( 'aria-labelledby', 'simple-content-order-title' );
+			await expect( page.locator( 'h1#simple-content-order-title' ) ).toHaveText( 'Reorder Books' );
 			const ids = ( await list.locator( '> li.simple-content-order-item' ).evaluateAll( ( items ) =>
 				items.map( ( item ) => Number( item.getAttribute( 'data-id' ) ) )
 			) ).filter( ( id ) => Object.values( books ).includes( id ) );

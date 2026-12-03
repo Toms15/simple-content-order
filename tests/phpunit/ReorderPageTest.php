@@ -12,9 +12,11 @@ use WPDieException;
 
 use function SimpleContentOrder\add_reorder_pages;
 use function SimpleContentOrder\current_user_can_reorder;
+use function SimpleContentOrder\enqueue_reorder_assets;
 use function SimpleContentOrder\get_manual_order_posts;
 use function SimpleContentOrder\get_reorder_page_slug;
 use function SimpleContentOrder\is_initialized_post_type;
+use function SimpleContentOrder\load_reorder_page;
 use function SimpleContentOrder\render_reorder_page;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
@@ -153,6 +155,16 @@ class ReorderPageTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Runs the page's load step, leaving the admin hooks as they were.
+	 *
+	 * @param string $post_type Post type slug.
+	 */
+	private function load( string $post_type ): void {
+		load_reorder_page( $post_type );
+		remove_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' );
+	}
+
+	/**
 	 * The entry goes right after "All items", in the post type's menu or another plugin's.
 	 */
 	public function test_entry_follows_all_items_wherever_it_is(): void {
@@ -267,17 +279,39 @@ class ReorderPageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page refuses a user without access, on the server.
+	 * Before any output, the page refuses a user without access and leaves the stylesheet out.
 	 */
-	public function test_page_dies_without_access(): void {
+	public function test_page_dies_without_access_before_any_output(): void {
 		$this->log_in( 'author' );
 
+		ob_start();
 		try {
-			$this->render( 'sco_test_flat' );
-			$this->fail( 'The page must not render for an author.' );
+			load_reorder_page( 'sco_test_flat' );
+			$this->fail( 'The page must not load for an author.' );
 		} catch ( WPDieException $e ) {
 			$this->assertSame( 'Sorry, you are not allowed to access this page.', $e->getMessage() );
+		} finally {
+			$this->assertSame( '', ob_get_clean() );
 		}
+		$this->assertFalse( has_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' ) );
+	}
+
+	/**
+	 * Loading the page for a user with access enqueues its stylesheet, versioned.
+	 */
+	public function test_page_load_enqueues_the_stylesheet(): void {
+		$this->log_in( 'editor' );
+
+		load_reorder_page( 'sco_test_flat' );
+		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' ) );
+		remove_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' );
+		enqueue_reorder_assets();
+
+		$this->assertTrue( wp_style_is( 'simple-content-order-reorder', 'enqueued' ) );
+		$style = wp_styles()->registered['simple-content-order-reorder'];
+		$this->assertStringEndsWith( '/simple-content-order/assets/css/reorder.css', $style->src );
+		$this->assertSame( \SimpleContentOrder\VERSION, $style->ver );
+		wp_dequeue_style( 'simple-content-order-reorder' );
 	}
 
 	/**
@@ -397,7 +431,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		update_option( INITIALIZED_OPTION, array( 'post', 'sco_test_custom_caps' ), false );
 		$this->assertFalse( is_initialized_post_type( 'sco_test_flat' ) );
 
-		$this->render( 'sco_test_flat' );
+		$this->load( 'sco_test_flat' );
 
 		$this->assertTrue( is_initialized_post_type( 'sco_test_flat' ) );
 		$this->assertSame( 0, get_post( $newer )->menu_order );
@@ -410,12 +444,75 @@ class ReorderPageTest extends WP_UnitTestCase {
 				'menu_order' => -1,
 			)
 		);
-		$this->render( 'sco_test_flat' );
+		$this->load( 'sco_test_flat' );
 		$this->assertSame( -1, get_post( $older )->menu_order );
 	}
 
 	/**
+	 * The list reads only the columns it needs: heavy content never reaches memory or the cache.
+	 */
+	public function test_list_leaves_heavy_content_out_of_memory_and_cache(): void {
+		$content = str_repeat( 'Heavy content. ', 7000 );
+		$ids     = self::factory()->post->create_many(
+			100,
+			array(
+				'post_type'    => 'sco_test_flat',
+				'post_content' => $content,
+				'post_excerpt' => 'Excerpt',
+			)
+		);
+		wp_cache_flush();
+
+		$before = memory_get_usage();
+		$posts  = get_manual_order_posts( 'sco_test_flat' );
+		$growth = memory_get_usage() - $before;
+
+		$this->assertCount( 100, $posts );
+		// The content alone is ~10 MB.
+		$this->assertLessThan( 1024 * 1024, $growth, sprintf( 'The list took %d KB.', $growth / 1024 ) );
+
+		$post = $posts[0];
+		$this->assertInstanceOf( \WP_Post::class, $post );
+		$this->assertSame( '', $post->post_content );
+		$this->assertSame( '', $post->post_excerpt );
+		$this->assertContains( $post->ID, $ids );
+		$this->assertIsInt( $post->ID );
+		$this->assertIsInt( $post->menu_order );
+		$this->assertSame( 'sco_test_flat', $post->post_type );
+		$this->assertSame( 'publish', $post->post_status );
+		$this->assertNotSame( '', $post->post_title );
+		$this->assertFalse( wp_cache_get( $post->ID, 'posts' ), 'Light posts must not be cached as full ones.' );
+
+		// get_post() keeps the light object as it is, without reloading it.
+		$this->assertSame( $post, get_post( $post ) );
+	}
+
+	/**
+	 * The Edit link shows only for posts the user may edit, and honours the core filter.
+	 */
+	public function test_edit_link_follows_edit_post_and_its_filter(): void {
+		// Created before logging in, so they belong to someone else.
+		$private = $this->create_post( 0, 'private' );
+		$public  = $this->create_post( 1, 'publish' );
+		$this->log_in( 'editor' );
+		// A user-level false overrides the role's grant.
+		wp_get_current_user()->add_cap( 'edit_private_posts', false );
+
+		$filter = static fn( $link, $id ) => $id === $public ? $link . '&filtered=1' : $link;
+		add_filter( 'get_edit_post_link', $filter, 10, 2 );
+		$html   = $this->render( 'sco_test_flat' );
+		remove_filter( 'get_edit_post_link', $filter, 10 );
+
+		$this->assertSame( 1, substr_count( $html, 'class="simple-content-order-item-edit"' ) );
+		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=' . $public . '&action=edit&filtered=1' ) ) . '"', $html );
+		$this->assertMatchesRegularExpression( '#data-id="' . $private . '">(?:(?!</li>).)*Private(?:(?!</li>).)*</li>#s', $html );
+		$this->assertDoesNotMatchRegularExpression( '#data-id="' . $private . '">(?:(?!</li>).)*simple-content-order-item-edit#s', $html );
+	}
+
+	/**
 	 * Rendering ~1000 rows runs a bounded number of queries, well within a request's time.
+	 *
+	 * Neither the list nor the rows (edit capability, edit link) load a post one by one.
 	 */
 	public function test_rendering_1000_posts_is_fast(): void {
 		global $wpdb;

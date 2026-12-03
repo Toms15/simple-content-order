@@ -35,7 +35,7 @@ PHP code lives in the `SimpleContentOrder` namespace.
 - **Escape late**: escape every value at the point of output with the function matching its context (`esc_html()`, `esc_attr()`, `esc_url()`, `wp_kses_post()`, `esc_js()`…), including translated strings (`esc_html__()`, `esc_attr_e()`…).
 - **Sanitize early**: read request data only through `wp_unslash()` and a sanitizer (`sanitize_key()`, `absint()`, `sanitize_text_field()`…); validate against an allow-list where possible (e.g. registered post types).
 - **Nonces**: every state-changing request (form, AJAX, REST) verifies a nonce with `check_admin_referer()`, `check_ajax_referer()` or the REST nonce.
-- **Capabilities**: every screen and every state-changing request checks the capability the spec requires (`manage_options` for the settings, the post type's `edit_others_posts` for the Ordina page) on the server, not only in the UI.
+- **Capabilities**: every screen and every state-changing request checks the capability the spec requires (`manage_options` for the Impostazioni di ordinamento screen, the post type's `edit_others_posts` for the Pagina Ordina) on the server, not only in the UI.
 - **Database**: use the WordPress APIs; when raw SQL is unavoidable, always go through `$wpdb->prepare()`.
 
 ## Internationalization
@@ -52,7 +52,7 @@ PHP code lives in the `SimpleContentOrder` namespace.
 
 ## Data
 
-- `menu_order` is the only place the manual order is stored; disabling a post type or uninstalling the plugin never touches it.
+- `menu_order` is the only place the manual order is stored; disabling a post type ordinabile or uninstalling the plugin never touches it.
 - Uninstall removes only the plugin's own options.
 
 ## Tests

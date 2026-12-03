@@ -1,6 +1,7 @@
 # Development files, excluded from Plugin Check (`npm run test:plugin-check`).
 # They are not part of the distributed plugin.
 .claude/
+artifacts/
 bin/
 .git/
 .github/
@@ -11,6 +12,8 @@ test-results/
 tests/
 vendor/
 .DS_Store
+.env
+.env.*
 .gitignore
 .phpcs-cache
 .phpunit.result.cache

@@ -12,7 +12,10 @@ if ( ! $simple_content_order_tests_dir ) {
 }
 
 if ( ! file_exists( $simple_content_order_tests_dir . '/includes/functions.php' ) ) {
-	fwrite( STDERR, "WordPress test suite not found in {$simple_content_order_tests_dir}. Run the tests through `npm run test:php`.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.Security.EscapeOutput.OutputNotEscaped
+	// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI bootstrap writes to STDERR, not a file.
+	// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI error message, not HTML output.
+	fwrite( STDERR, "WordPress test suite not found in {$simple_content_order_tests_dir}. Run the tests through `npm run test:php`.\n" );
+	// phpcs:enable
 	exit( 1 );
 }
 

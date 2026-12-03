@@ -3,7 +3,7 @@
 	"testsEnvironment": false,
 	"phpVersion": "8.1",
 	"plugins": [
-		"https://downloads.wordpress.org/plugin/plugin-check.latest-stable.zip"
+		"https://downloads.wordpress.org/plugin/plugin-check.2.2.0.zip"
 	],
 	"mappings": {
 		"wp-content/plugins/simple-content-order": "."

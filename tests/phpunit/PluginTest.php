@@ -71,7 +71,10 @@ class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Activation and deactivation run without errors or output.
+	 * Activation and deactivation hooks run without errors or output.
+	 *
+	 * The main file is already loaded by the bootstrap, so this covers the core
+	 * activation cycle only; loading the file on activation is covered by Playwright.
 	 */
 	public function test_activation_cycle_is_clean(): void {
 		$this->assertFileExists( WP_PLUGIN_DIR . '/' . self::BASENAME );

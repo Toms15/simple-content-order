@@ -119,3 +119,47 @@ function on_post_status_transition( string $new_status, string $old_status, \WP_
 	place_post_first( $post );
 }
 add_action( 'transition_post_status', __NAMESPACE__ . '\on_post_status_transition', 10, 3 );
+
+/**
+ * Keeps the stored `menu_order` when a classic editor form drawn on the auto-draft is submitted.
+ *
+ * The classic editor draws its form, Order field included (post types with
+ * `page-attributes`), on the auto-draft, so the field holds the auto-draft's
+ * `menu_order`. An autosave or a preview may turn the auto-draft into a draft,
+ * which puts it first; "Publish" or "Save draft" would then write the stale
+ * Order field back and move the post down. While the form tells, with its
+ * `original_post_status` field, that it was drawn on the auto-draft, the
+ * `menu_order` it sends is ignored and the stored one kept: the one the post
+ * got when created, or the one saved meanwhile in the Pagina Ordina. Once the
+ * form is drawn again on the created post, the Order field is an edit like any
+ * other and is saved.
+ *
+ * The block editor needs nothing of the kind: it sends only the fields the user
+ * changed.
+ *
+ * @param array<string, mixed> $data                Post fields about to be written, slashed.
+ * @param array<string, mixed> $postarr             Post fields as passed, sanitized.
+ * @param array<string, mixed> $unsanitized_postarr Post fields as passed.
+ * @param bool                 $update              Whether an existing post is being updated.
+ * @return array<string, mixed> Post fields to write.
+ */
+function keep_menu_order_of_form_drawn_on_auto_draft( array $data, array $postarr, array $unsanitized_postarr, bool $update ): array {
+	global $wpdb;
+
+	if ( ! $update || empty( $postarr['ID'] ) || 'auto-draft' !== ( $unsanitized_postarr['original_post_status'] ?? null ) ) {
+		return $data;
+	}
+
+	if ( ! is_sortable_post_type( (string) $data['post_type'] ) ) {
+		return $data;
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored value, not a cached copy.
+	$stored = $wpdb->get_var( $wpdb->prepare( "SELECT menu_order FROM {$wpdb->posts} WHERE ID = %d", $postarr['ID'] ) );
+	if ( null !== $stored ) {
+		$data['menu_order'] = (int) $stored;
+	}
+
+	return $data;
+}
+add_filter( 'wp_insert_post_data', __NAMESPACE__ . '\keep_menu_order_of_form_drawn_on_auto_draft', 10, 4 );

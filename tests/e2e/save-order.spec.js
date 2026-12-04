@@ -239,11 +239,12 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 		let ids = [];
 
 		test.beforeAll( () => {
-			// Ahead of the site's other Books, in an order no save has written yet.
+			// Ahead of the site's other Books, in an order no save has written yet. Written after
+			// the insert: a new Book of a sortable post type would go to the top.
 			ids = JSON.parse(
 				wpCli( [
 					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk drag ' . $i, 'menu_order' => -1000000 + $i ) ); } echo wp_json_encode( $ids );`,
+					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk drag ' . $i, 'menu_order' => -1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => -1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
 				] )
 			);
 		} );

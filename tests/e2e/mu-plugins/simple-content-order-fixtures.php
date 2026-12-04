@@ -25,8 +25,10 @@ function simple_content_order_fixtures_register_post_types(): void {
 	register_post_type(
 		'sco_book',
 		array(
-			'label'   => 'Books',
-			'show_ui' => true,
+			'label'    => 'Books',
+			'show_ui'  => true,
+			// The Attributes box prints a menu_order field in the classic editor.
+			'supports' => array( 'title', 'editor', 'page-attributes' ),
 		)
 	);
 	register_post_type(
@@ -47,10 +49,19 @@ function simple_content_order_fixtures_register_post_types(): void {
 	// Shown inside the menu of another plugin (see below), as many plugins do with their post types.
 	register_post_type(
 		'sco_issue',
-		array(
-			'label'        => 'Issues',
-			'show_ui'      => true,
-			'show_in_menu' => 'sco-fixture-plugin',
+		array_merge(
+			array(
+				'label'        => 'Issues',
+				'show_ui'      => true,
+				'show_in_menu' => 'sco-fixture-plugin',
+			),
+			// While a browser test asks for it, Issues open in the block editor with an Order field.
+			get_option( 'simple_content_order_fixtures_issues_in_block_editor' )
+				? array(
+					'show_in_rest' => true,
+					'supports'     => array( 'title', 'editor', 'page-attributes' ),
+				)
+				: array()
 		)
 	);
 	// Has an admin UI but no menu entry.

@@ -10,6 +10,7 @@ namespace SimpleContentOrder\Tests;
 use WP_UnitTestCase;
 
 use function SimpleContentOrder\get_manual_order_posts;
+use function SimpleContentOrder\save_manual_order;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
 use const SimpleContentOrder\MANUAL_ORDERBY;
@@ -289,6 +290,78 @@ class NewPostOrderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The classic editor: an autosave turns the auto-draft into a draft, then
+	 * "Publish" sends the Order field drawn on the auto-draft. That stale
+	 * menu_order is ignored, so the post stays first.
+	 */
+	public function test_classic_editor_publish_after_autosave_keeps_the_post_first(): void {
+		$ids = $this->create_ordered_posts();
+		$this->set_menu_order( $ids['A'], -1 );
+		$auto = $this->create_post( array( 'post_status' => 'auto-draft' ) );
+
+		// The autosave (wp_autosave() through edit_post()), with the form fields.
+		wp_update_post(
+			array(
+				'ID'                   => $auto,
+				'post_title'           => 'Autosaved',
+				'post_status'          => 'draft',
+				'original_post_status' => 'auto-draft',
+			)
+		);
+		$this->assertSame( -2, $this->menu_order( $auto ) );
+
+		// "Publish", from the same form: its Order field still holds 0.
+		wp_update_post(
+			array(
+				'ID'                   => $auto,
+				'post_status'          => 'publish',
+				'menu_order'           => 0,
+				'original_post_status' => 'auto-draft',
+			)
+		);
+
+		$this->assertSame( 'publish', get_post_status( $auto ) );
+		$this->assertSame( -2, $this->menu_order( $auto ) );
+		$this->assertSame( array( $auto, $ids['A'], $ids['B'], $ids['C'] ), $this->reorder_page_ids() );
+	}
+
+	/**
+	 * The stale Order field yields to an order saved meanwhile in the Pagina Ordina;
+	 * once the form is drawn again, the Order field is honored as an edit.
+	 */
+	public function test_classic_editor_form_drawn_after_creation_sets_the_menu_order(): void {
+		$ids  = $this->create_ordered_posts();
+		$auto = $this->create_post( array( 'post_status' => 'auto-draft' ) );
+		wp_update_post(
+			array(
+				'ID'                   => $auto,
+				'post_status'          => 'draft',
+				'original_post_status' => 'auto-draft',
+			)
+		);
+		save_manual_order( 'sco_test_flat', array( $ids['A'], $auto, $ids['B'], $ids['C'] ) );
+
+		wp_update_post(
+			array(
+				'ID'                   => $auto,
+				'post_status'          => 'publish',
+				'menu_order'           => 0,
+				'original_post_status' => 'auto-draft',
+			)
+		);
+		$this->assertSame( 1, $this->menu_order( $auto ), 'The order saved in the Pagina Ordina wins over the stale field.' );
+
+		wp_update_post(
+			array(
+				'ID'                   => $auto,
+				'menu_order'           => 7,
+				'original_post_status' => 'publish',
+			)
+		);
+		$this->assertSame( 7, $this->menu_order( $auto ) );
+	}
+
+	/**
 	 * A post created through the REST API (the block editor saves its auto-draft
 	 * this way) comes first, and the response carries its new menu_order.
 	 */
@@ -436,5 +509,50 @@ class NewPostOrderTest extends WP_UnitTestCase {
 		$this->set_menu_order( $second, $this->menu_order( $first ) );
 
 		$this->assertSame( array( $second, $first, $ids['A'], $ids['B'], $ids['C'] ), $this->reorder_page_ids() );
+	}
+
+	/**
+	 * A post created while the Pagina Ordina is open is not in the order it saves:
+	 * it keeps its menu_order and stays first, while the listed posts get 0…n−1.
+	 * Saving an order that lists it numbers every post from 0.
+	 */
+	public function test_saving_the_pagina_ordina_after_a_new_post(): void {
+		$ids = $this->create_ordered_posts();
+		// The Pagina Ordina is opened, then a post is created.
+		$listed = $this->reorder_page_ids();
+		$new    = $this->create_post();
+
+		$this->assertSame( 3, save_manual_order( 'sco_test_flat', array( $ids['C'], $ids['A'], $ids['B'] ) ) );
+
+		$this->assertSame( -1, $this->menu_order( $new ) );
+		$this->assertSame( array( $new, $ids['C'], $ids['A'], $ids['B'] ), $this->reorder_page_ids() );
+		$this->assertSame(
+			array(
+				'A' => 1,
+				'B' => 2,
+				'C' => 0,
+			),
+			$this->menu_orders( $ids )
+		);
+		$this->assertSame( array( $ids['A'], $ids['B'], $ids['C'] ), $listed );
+
+		save_manual_order( 'sco_test_flat', array( $new, $ids['C'], $ids['A'], $ids['B'] ) );
+
+		$this->assertSame(
+			array(
+				'new' => 0,
+				'C'   => 1,
+				'A'   => 2,
+				'B'   => 3,
+			),
+			$this->menu_orders(
+				array(
+					'new' => $new,
+					'C'   => $ids['C'],
+					'A'   => $ids['A'],
+					'B'   => $ids['B'],
+				)
+			)
+		);
 	}
 }

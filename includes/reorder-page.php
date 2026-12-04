@@ -114,9 +114,11 @@ const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', '
  *
  * They are for display only. Never pass them to wp_update_post() or anything
  * that saves a post: the empty content and excerpt would be written over the
- * real ones. Nor use them to detect conflicts: saving the ordine manuale and
- * checking it has not changed must work on IDs and `menu_order` read again
- * from the database.
+ * real ones. Their `ID` and `menu_order` come from the same single read as the
+ * rest of the list, so they describe exactly what the Pagina Ordina shows:
+ * get_reorder_list() sums them up into the state the page carries. Saving the
+ * ordine manuale, and checking at save time that it has not changed, never
+ * starts from them: it reads IDs and `menu_order` again from the database.
  *
  * @param string $post_type Post type slug.
  * @return \WP_Post[] Light posts, first to last.
@@ -152,29 +154,30 @@ function get_manual_order_posts( string $post_type ): array {
  *
  * The state (see get_order_state()) goes with the page, which sends it back on
  * "Save order" so a save made from an order that has changed since is refused.
- * It is worked out from IDs and `menu_order` read again from the database, not
- * from the light posts, and both reads run under the lock of the ordine
- * manuale: no save, nor a new post placed first, can slip in between and leave
- * the state newer than the list. Past the wait for the lock (another write
- * stuck for seconds) the page is read without it rather than not shown.
+ * It is summed up from the `ID` and `menu_order` of the very rows listed, read
+ * in one SELECT: a single statement reads one consistent snapshot, so no write
+ * can fall between the list and its state, not even one that takes no lock of
+ * the ordine manuale (trashing, restoring, the Order field of Quick Edit).
+ *
+ * No lock is taken: with one read there is nothing to keep apart, and a save's
+ * write is one statement too, which the read sees either whole or not at all.
+ * Opening the page never waits for a save under way.
  *
  * @param string $post_type Post type slug.
  * @return array{posts: \WP_Post[], state: string} Light posts, first to last,
  *         from get_manual_order_posts(), and the state of the order.
  */
 function get_reorder_list( string $post_type ): array {
-	$locked = lock_manual_order( $post_type );
-
-	try {
-		return array(
-			'posts' => get_manual_order_posts( $post_type ),
-			'state' => get_order_state( get_current_menu_orders( $post_type ) ),
-		);
-	} finally {
-		if ( $locked ) {
-			unlock_manual_order( $post_type );
-		}
+	$posts  = get_manual_order_posts( $post_type );
+	$orders = array();
+	foreach ( $posts as $post ) {
+		$orders[ (int) $post->ID ] = (int) $post->menu_order;
 	}
+
+	return array(
+		'posts' => $posts,
+		'state' => get_order_state( $orders ),
+	);
 }
 
 /**

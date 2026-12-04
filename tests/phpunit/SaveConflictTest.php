@@ -19,6 +19,7 @@ use function SimpleContentOrder\lock_manual_order;
 use function SimpleContentOrder\render_reorder_page;
 use function SimpleContentOrder\save_manual_order;
 use function SimpleContentOrder\save_manual_order_with_state;
+use function SimpleContentOrder\supports_several_named_locks;
 use function SimpleContentOrder\unlock_manual_order;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
@@ -278,6 +279,205 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Opens the Pagina Ordina with a write by someone else landing right after the list is read.
+	 *
+	 * The write runs at the first query after the list's SELECT, as another request would
+	 * between two reads of the page, or once the page is read if no query follows.
+	 *
+	 * @param callable $write The other request's write.
+	 * @return array{posts: \WP_Post[], state: string} What get_reorder_list() returned.
+	 */
+	private function open_with_write_after_list( callable $write ): array {
+		$listed  = false;
+		$written = false;
+		$spy     = function ( string $query ) use ( &$listed, &$written, $write ): string {
+			if ( $written ) {
+				return $query;
+			}
+			if ( $listed ) {
+				$written = true;
+				$write();
+				return $query;
+			}
+			if ( str_contains( $query, 'ORDER BY menu_order ASC, post_date DESC, ID DESC' ) ) {
+				$listed = true;
+			}
+			return $query;
+		};
+		add_filter( 'query', $spy );
+		try {
+			$list = get_reorder_list( 'sco_test_flat' );
+		} finally {
+			remove_filter( 'query', $spy );
+		}
+		$this->assertTrue( $listed, 'The list was read.' );
+		if ( ! $written ) {
+			$write();
+		}
+
+		return $list;
+	}
+
+	/**
+	 * A write that doesn't take the lock, landing while the page is read, still makes its save a conflict.
+	 *
+	 * Trashing, restoring and the Order field of Quick Edit or the classic editor don't
+	 * take the lock of the ordine manuale: the state must describe the very rows listed.
+	 */
+	public function test_write_while_the_page_is_read_makes_its_save_a_conflict(): void {
+		$cases = array(
+			'trashed'                    => function ( array $ids ): void {
+				wp_trash_post( $ids[1] );
+			},
+			'restored from the trash'    => function ( array $ids, int $trashed ): void {
+				wp_untrash_post( $trashed );
+			},
+			'Order changed (Quick Edit)' => function ( array $ids ): void {
+				wp_update_post(
+					array(
+						'ID'         => $ids[2],
+						'menu_order' => 42,
+					)
+				);
+			},
+		);
+
+		foreach ( $cases as $label => $change ) {
+			$ids     = $this->create_posts();
+			$trashed = $this->create_post( -5, 'trash' );
+
+			$list = $this->open_with_write_after_list(
+				static function () use ( $change, $ids, $trashed ): void {
+					$change( $ids, $trashed );
+				}
+			);
+
+			$this->assertSame( $ids, array_map( 'intval', wp_list_pluck( $list['posts'], 'ID' ) ), $label . ': listed before the write.' );
+			$this->assert_conflict( array_reverse( $ids ), $list['state'], $label );
+
+			$this->delete_all_posts();
+		}
+	}
+
+	/**
+	 * The list and its state come from one read of the posts table: no write can fall between them.
+	 */
+	public function test_list_and_state_come_from_one_read(): void {
+		global $wpdb;
+
+		$this->create_posts();
+		$this->create_post( 7, 'draft' );
+		$reads = 0;
+		$spy   = function ( string $query ) use ( &$reads, $wpdb ): string {
+			if ( str_starts_with( ltrim( $query ), 'SELECT' ) && str_contains( $query, $wpdb->posts ) ) {
+				++$reads;
+			}
+			return $query;
+		};
+		add_filter( 'query', $spy );
+		try {
+			$list = get_reorder_list( 'sco_test_flat' );
+		} finally {
+			remove_filter( 'query', $spy );
+		}
+
+		$this->assertSame( 1, $reads );
+		$orders = array();
+		foreach ( $list['posts'] as $post ) {
+			$orders[ (int) $post->ID ] = (int) $post->menu_order;
+		}
+		$this->assertSame( get_order_state( $orders ), $list['state'] );
+		$this->assertSame( get_order_state( get_current_menu_orders( 'sco_test_flat' ) ), $list['state'] );
+	}
+
+	/**
+	 * A database without named locks (GET_LOCK answers NULL, e.g. SQLite): no lock, no error logged, saving and placing new posts still work.
+	 */
+	public function test_without_named_locks_saving_and_placing_still_work(): void {
+		global $wpdb;
+
+		list( $a, $b, $c, $d ) = $this->create_posts();
+		$state                 = $this->opened_state();
+		$locks                 = 0;
+		$no_locks              = static function ( string $query ) use ( &$locks ): string {
+			if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK\(/', $query ) ) {
+				++$locks;
+				return 'SELECT NULL';
+			}
+			return $query;
+		};
+		add_filter( 'query', $no_locks );
+		try {
+			$this->assertNull( lock_manual_order( 'sco_test_flat', 0 ) );
+			$this->assertSame( 4, save_manual_order( 'sco_test_flat', array( $d, $c, $b, $a ), $state ) );
+			$new = self::factory()->post->create( array( 'post_type' => 'sco_test_flat' ) );
+		} finally {
+			remove_filter( 'query', $no_locks );
+		}
+		$this->assertGreaterThan( 0, $locks );
+		$this->assertSame( -1, $this->stored()[ $new ] );
+
+		// As the SQLite drop-in answers: an error, which must not even reach the log.
+		$suppressed = array();
+		$failing    = static function ( string $query ) use ( &$suppressed, $wpdb ): string {
+			if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK\(/', $query ) ) {
+				$suppressed[] = $wpdb->suppress_errors;
+				return 'SELECT simple_content_order_no_such_function()';
+			}
+			return $query;
+		};
+		add_filter( 'query', $failing );
+		try {
+			$this->assertNull( lock_manual_order( 'sco_test_flat', 0 ) );
+			unlock_manual_order( 'sco_test_flat' );
+		} finally {
+			remove_filter( 'query', $failing );
+		}
+		$this->assertSame( array( true, true ), $suppressed, 'Errors suppressed, so not logged.' );
+		$this->assertFalse( $wpdb->suppress_errors, 'Suppression put back.' );
+	}
+
+	/**
+	 * Only servers that let a session hold several named locks get one: before MySQL 5.7, taking it would release another plugin's.
+	 */
+	public function test_named_locks_only_where_a_session_may_hold_several(): void {
+		foreach (
+			array(
+				array( '8.0.36', '8.0.36', true ),
+				array( '5.7.44-log', '5.7.44', true ),
+				array( '5.6.51', '5.6.51', false ),
+				array( '5.5.62-0ubuntu', '5.5.62', false ),
+				array( '5.5.5-10.11.6-MariaDB-1:10.11.6+maria~ubu2204', '10.11.6', true ),
+				array( '10.0.1-MariaDB', '10.0.1', false ),
+				array( '10.0.2-MariaDB', '10.0.2', true ),
+			) as list( $server_info, $version, $expected )
+		) {
+			$this->assertSame( $expected, supports_several_named_locks( $server_info, $version ), $server_info );
+		}
+	}
+
+	/**
+	 * Opening the page doesn't wait for the lock of a save under way.
+	 */
+	public function test_opening_the_page_does_not_wait_for_the_lock(): void {
+		$this->create_posts();
+		$other = $this->other_connection();
+		$name  = $other->real_escape_string( get_order_lock_name( 'sco_test_flat' ) );
+		$this->assertSame( '1', (string) $other->query( "SELECT GET_LOCK( '{$name}', 0 )" )->fetch_row()[0] );
+
+		try {
+			$start = microtime( true );
+			$list  = get_reorder_list( 'sco_test_flat' );
+			$took  = microtime( true ) - $start;
+		} finally {
+			$other->query( "SELECT RELEASE_LOCK( '{$name}' )" );
+		}
+
+		$this->assertCount( 4, $list['posts'] );
+		$this->assertLessThan( 1.0, $took );
+	}
+
+	/**
 	 * Another save since the page was opened: the save is refused and writes nothing.
 	 */
 	public function test_refuses_a_save_after_another_save(): void {
@@ -447,8 +647,8 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 			remove_filter( 'query', $spy );
 		}
 
-		// Read for the page, read for the check, write: all held.
-		$this->assertSame( array( false, false, false ), $seen );
+		// Read for the check, write: both held.
+		$this->assertSame( array( false, false ), $seen );
 		$this->assertTrue( $this->lock_is_free( 'sco_test_flat' ), 'Released after the save.' );
 	}
 

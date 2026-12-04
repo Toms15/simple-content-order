@@ -121,25 +121,63 @@ function get_order_lock_name( string $post_type ): string {
 }
 
 /**
+ * Tells whether a database server lets one session hold several named locks.
+ *
+ * MySQL before 5.7 holds one named lock per session: GET_LOCK() silently
+ * releases any other the session holds, such as another plugin's taken around
+ * a bulk import that creates posts. MariaDB allows several since 10.0.2.
+ *
+ * @param string $server_info Server version string, as wpdb::db_server_info() gives it.
+ * @param string $version     Server version number, as wpdb::db_version() gives it.
+ * @return bool True if taking the lock of the ordine manuale leaves other named locks alone.
+ */
+function supports_several_named_locks( string $server_info, string $version ): bool {
+	if ( str_contains( strtolower( $server_info ), 'mariadb' ) ) {
+		return version_compare( $version, '10.0.2', '>=' );
+	}
+
+	return version_compare( $version, '5.7', '>=' );
+}
+
+/**
  * Takes the lock that guards the ordine manuale of a post type.
  *
  * Whoever reads the order to check it and then writes it (saving, placing a
- * new post first) or reads the order and its state together (the Pagina
- * Ordina) holds the lock meanwhile, so no other of them runs in between.
+ * new post first) holds the lock meanwhile, so no other of them runs in
+ * between.
+ *
+ * With a replicated database (HyperDB, LudicrousDB) the rest of the request
+ * reads from the primary: the lock must be taken on one server for all, and
+ * the order checked under it must not be a replica's lagging copy. On a
+ * multi-primary cluster (Galera, Percona XtraDB Cluster) named locks hold on
+ * one node only, so saves made through different nodes are not kept apart.
+ *
+ * No lock is taken where the server would release another named lock of the
+ * session to take this one (see supports_several_named_locks()), nor where
+ * there are no named locks at all (the SQLite drop-in): the caller goes on
+ * without one. Errors are suppressed, so they are not logged either.
  *
  * @param string $post_type Post type slug.
  * @param int    $timeout   Seconds to wait for the lock.
  * @return bool|null True once taken, false if it is still held by another
- *                   request after `$timeout`, null if the database offers no
- *                   such locks (the caller goes on without one).
+ *                   request after `$timeout`, null if no lock can be taken
+ *                   (the caller goes on without one).
  */
 function lock_manual_order( string $post_type, int $timeout = ORDER_LOCK_TIMEOUT ): ?bool {
 	global $wpdb;
 
-	$shown = $wpdb->hide_errors();
+	if ( method_exists( $wpdb, 'send_reads_to_masters' ) ) {
+		$wpdb->send_reads_to_masters();
+	}
+
+	if ( ! supports_several_named_locks( (string) $wpdb->db_server_info(), (string) $wpdb->db_version() ) ) {
+		return null;
+	}
+
+	$suppressed = $wpdb->suppress_errors();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
 	$taken = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', get_order_lock_name( $post_type ), $timeout ) );
-	$wpdb->show_errors( $shown );
+	$wpdb->suppress_errors( $suppressed );
 
 	return null === $taken ? null : '1' === (string) $taken;
 }
@@ -153,10 +191,10 @@ function lock_manual_order( string $post_type, int $timeout = ORDER_LOCK_TIMEOUT
 function unlock_manual_order( string $post_type ): void {
 	global $wpdb;
 
-	$shown = $wpdb->hide_errors();
+	$suppressed = $wpdb->suppress_errors();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
 	$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', get_order_lock_name( $post_type ) ) );
-	$wpdb->show_errors( $shown );
+	$wpdb->suppress_errors( $suppressed );
 }
 
 /**

@@ -22,7 +22,7 @@ Queries on a sortable post type that ask for no `orderby`: the admin list, archi
 
 = Why do get_posts(), the REST API and the Query Loop block still sort by date? =
 
-They send `orderby=date` by default, so they ask for the date order explicitly and get it. To show content in the manual order, use `new WP_Query` without `orderby`, pass `'orderby' => 'menu_order', 'order' => 'ASC'` (WordPress sorts in descending order by default), or let the Query Loop block inherit the query from the template.
+They send `orderby=date` by default, so they ask for the date order explicitly and get it. To show content in the manual order, use `new WP_Query` without `orderby`, pass `'orderby' => array( 'menu_order' => 'ASC', 'date' => 'DESC', 'ID' => 'DESC' )` (the same sequence as the Reorder screen), or let the Query Loop block inherit the query from the template.
 
 == Changelog ==
 

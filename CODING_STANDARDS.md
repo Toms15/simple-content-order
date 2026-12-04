@@ -42,6 +42,7 @@ PHP code lives in the `SimpleContentOrder` namespace.
 
 - Source strings are in English, text domain `simple-content-order`, translatable with the WordPress i18n functions; add a `translators:` comment for every placeholder.
 - JavaScript strings go through `wp.i18n` with `wp_set_script_translations()`.
+- The language files in `languages/` are generated, never edited by hand except for the translations in the `.po` files. After adding, changing or removing a string, run `npm run i18n` (wp-env must be running): it regenerates `simple-content-order.pot`, updates every `.po` from it, and rebuilds the `.mo` and the JavaScript JSON files. Translate the new strings in each `.po` (the it_IT one following `GLOSSARY.md`), then run `npm run i18n` again. The tests fail while the `.pot` misses a string or the it_IT translation is incomplete.
 
 ## JavaScript and CSS
 

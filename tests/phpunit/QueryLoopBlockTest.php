@@ -9,6 +9,8 @@ namespace SimpleContentOrder\Tests;
 
 use WP_UnitTestCase;
 
+use function SimpleContentOrder\enqueue_query_loop_script;
+
 use const SimpleContentOrder\QUERY_LOOP_SCRIPT_HANDLE;
 use const SimpleContentOrder\SETTINGS_OPTION;
 
@@ -33,7 +35,8 @@ class QueryLoopBlockTest extends WP_UnitTestCase {
 	public function test_script_loads_when_a_post_type_is_sortable(): void {
 		update_option( SETTINGS_OPTION, array( 'post' ) );
 
-		do_action( 'enqueue_block_editor_assets' );
+		$this->assertNotFalse( has_action( 'enqueue_block_editor_assets', 'SimpleContentOrder\\enqueue_query_loop_script' ) );
+		enqueue_query_loop_script();
 
 		$this->assertTrue( wp_script_is( QUERY_LOOP_SCRIPT_HANDLE, 'enqueued' ) );
 		$data = implode( '', wp_scripts()->get_data( QUERY_LOOP_SCRIPT_HANDLE, 'before' ) );
@@ -47,7 +50,7 @@ class QueryLoopBlockTest extends WP_UnitTestCase {
 	public function test_script_is_skipped_when_no_post_type_is_sortable(): void {
 		update_option( SETTINGS_OPTION, array() );
 
-		do_action( 'enqueue_block_editor_assets' );
+		enqueue_query_loop_script();
 
 		$this->assertFalse( wp_script_is( QUERY_LOOP_SCRIPT_HANDLE, 'registered' ) );
 	}

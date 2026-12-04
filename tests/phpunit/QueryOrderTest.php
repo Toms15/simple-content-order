@@ -23,6 +23,10 @@ class QueryOrderTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
+		// The fixtures set each menu_order by hand; placing new posts first is covered
+		// by NewPostOrderTest. The hook comes back after each test.
+		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+
 		register_post_type(
 			'sco_test_flat',
 			array(

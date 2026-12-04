@@ -2,6 +2,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { wpCli } = require( './utils/wp-cli' );
 const { readOption, restoreOption } = require( './utils/options' );
+const { createPost, deletePosts } = require( './utils/posts' );
 
 const OPTION = 'simple_content_order_post_types';
 const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
@@ -27,19 +28,7 @@ function setSortable( postTypes ) {
  * @return {number} Post ID.
  */
 function createBook( fields ) {
-	const args = Object.entries( fields ).map( ( [ key, value ] ) => `--${ key }=${ value }` );
-	return Number( wpCli( [ 'post', 'create', '--post_type=sco_book', ...args, '--porcelain' ] ) );
-}
-
-/**
- * Deletes posts for good.
- *
- * @param {number[]} ids
- */
-function deletePosts( ids ) {
-	if ( ids.length ) {
-		wpCli( [ 'eval', `foreach ( array( ${ ids.map( Number ).join( ',' ) } ) as $id ) { wp_delete_post( $id, true ); }` ] );
-	}
+	return createPost( 'sco_book', fields );
 }
 
 /**
@@ -239,7 +228,7 @@ test.describe( 'Pagina Ordina', () => {
 			ids = JSON.parse(
 				wpCli( [
 					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk book ' . $i, 'menu_order' => 1000000 + $i ) ); } echo wp_json_encode( $ids );`,
+					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk book ' . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
 				] )
 			);
 		} );

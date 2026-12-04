@@ -2,15 +2,36 @@
 const { wpCli } = require( './wp-cli' );
 
 /**
+ * Writes the menu_order of a post straight to the database, as the Pagina Ordina saves it.
+ *
+ * @param {number} id    Post ID.
+ * @param {number} order menu_order.
+ */
+function setMenuOrder( id, order ) {
+	wpCli( [
+		'eval',
+		`global $wpdb; $wpdb->update( $wpdb->posts, array( 'menu_order' => ${ Number( order ) } ), array( 'ID' => ${ Number( id ) } ) ); clean_post_cache( ${ Number( id ) } );`,
+	] );
+}
+
+/**
  * Creates a post with WP-CLI.
+ *
+ * A new post of a post type ordinabile goes to the top of the ordine manuale, so
+ * a `menu_order` among the fields is written after the post is created.
  *
  * @param {string}                        postType Post type slug.
  * @param {Record<string, string|number>} fields   Post fields, e.g. post_title.
  * @return {number} Post ID.
  */
 function createPost( postType, fields ) {
-	const args = Object.entries( fields ).map( ( [ key, value ] ) => `--${ key }=${ value }` );
-	return Number( wpCli( [ 'post', 'create', `--post_type=${ postType }`, ...args, '--porcelain' ] ) );
+	const { menu_order: menuOrder, ...rest } = fields;
+	const args = Object.entries( rest ).map( ( [ key, value ] ) => `--${ key }=${ value }` );
+	const id = Number( wpCli( [ 'post', 'create', `--post_type=${ postType }`, ...args, '--porcelain' ] ) );
+	if ( menuOrder !== undefined ) {
+		setMenuOrder( id, Number( menuOrder ) );
+	}
+	return id;
 }
 
 /**
@@ -54,4 +75,4 @@ function restoreMenuOrders( orders ) {
 	}
 }
 
-module.exports = { createPost, deletePosts, readMenuOrders, restoreMenuOrders };
+module.exports = { createPost, deletePosts, readMenuOrders, restoreMenuOrders, setMenuOrder };

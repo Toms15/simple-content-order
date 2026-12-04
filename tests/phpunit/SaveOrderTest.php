@@ -33,6 +33,10 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
+		// The fixtures set each menu_order by hand; placing new posts first is covered
+		// by NewPostOrderTest. The hook comes back after each test.
+		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+
 		// The requests run admin_init, where WordPress checks WordPress.org for updates: a
 		// network failure there would fail the test. The hooks come back after each test.
 		remove_action( 'admin_init', '_maybe_update_core' );

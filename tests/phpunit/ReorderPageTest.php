@@ -40,6 +40,10 @@ class ReorderPageTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
+		// The fixtures set each menu_order by hand; placing new posts first is covered
+		// by NewPostOrderTest. The hook comes back after each test.
+		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 		foreach ( array( 'menu', 'submenu', '_registered_pages', '_parent_pages', '_wp_submenu_nopriv' ) as $name ) {

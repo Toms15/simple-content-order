@@ -38,10 +38,11 @@ const QUERY_ORDER_PRIORITY = 1000;
 /**
  * Returns the post types a query will fetch, as WordPress resolves them.
  *
- * Mirrors how WP_Query fills in a missing `post_type`: the post types of the
- * queried custom taxonomies on a taxonomy query, Posts otherwise. Attachment
- * and page queries and `any` resolve to nothing, since none of them can be
- * ordinabile only.
+ * Mirrors how WP_Query fills in a missing `post_type` on a query that is not
+ * singular: the post types of the queried custom taxonomies on a taxonomy
+ * query (attachments included when they share a taxonomy), Posts otherwise.
+ * `any` resolves to nothing. Single-post and page queries are not covered:
+ * query_uses_manual_order() leaves them out before asking.
  *
  * @param \WP_Query $query Query, parsed.
  * @return string[] Post type slugs; empty when they can't be told.
@@ -57,10 +58,6 @@ function get_query_post_types( \WP_Query $query ): array {
 		return array_values( array_filter( (array) $post_type, 'is_string' ) );
 	}
 
-	if ( $query->is_attachment() || $query->is_page() ) {
-		return array();
-	}
-
 	if ( ! $query->is_tax() ) {
 		return array( 'post' );
 	}
@@ -68,7 +65,8 @@ function get_query_post_types( \WP_Query $query ): array {
 	$taxonomies = array_keys( $query->tax_query->queried_terms ?? array() );
 	$post_types = array();
 	foreach ( get_post_types( array( 'exclude_from_search' => false ) ) as $slug ) {
-		if ( array_intersect( $taxonomies, get_object_taxonomies( $slug ) ) ) {
+		$object_taxonomies = 'attachment' === $slug ? get_taxonomies_for_attachments() : get_object_taxonomies( $slug );
+		if ( array_intersect( $taxonomies, $object_taxonomies ) ) {
 			$post_types[] = $slug;
 		}
 	}
@@ -82,6 +80,11 @@ function get_query_post_types( \WP_Query $query ): array {
  * It does when it asks for no `orderby` and every post type it fetches is
  * ordinabile. Searches (ordered by relevance), feeds (read by date) and
  * single-post queries keep their native order.
+ *
+ * Only `orderby` makes a sort explicit: a query that sets just `order` (e.g.
+ * `?order=asc` on an archive) still follows the ordine manuale, and its
+ * `order` is ignored. `get_posts()`, the REST API and the Query Loop block
+ * send `orderby=date` by default, so they keep the date order.
  *
  * @param \WP_Query $query Query, parsed.
  * @return bool True if the ordine manuale applies.

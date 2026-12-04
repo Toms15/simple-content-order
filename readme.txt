@@ -14,6 +14,16 @@ Set a manual order for posts and custom post types.
 
 Simple Content Order lets you decide by hand the sequence of the content of one or more post types and shows the content in that order.
 
+== Frequently Asked Questions ==
+
+= Which queries follow the manual order? =
+
+Queries on a sortable post type that ask for no `orderby`: the admin list, archives, taxonomy archives, the blog home and any `new WP_Query` without `orderby`. Sticky posts stay where the manual order puts them. Queries that ask for a sort of their own keep it: an `orderby` in the query or the URL, a click on a column in the admin list, searches and feeds. Setting only `order`, without `orderby`, does not change this: the query follows the manual order and `order` is ignored.
+
+= Why do get_posts(), the REST API and the Query Loop block still sort by date? =
+
+They send `orderby=date` by default, so they ask for the date order explicitly and get it. To show content in the manual order, use `new WP_Query` without `orderby`, pass `'orderby' => 'menu_order', 'order' => 'ASC'` (WordPress sorts in descending order by default), or let the Query Loop block inherit the query from the template.
+
 == Changelog ==
 
 = 0.1.0 =

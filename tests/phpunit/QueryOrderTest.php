@@ -62,6 +62,7 @@ class QueryOrderTest extends WP_UnitTestCase {
 		unset( $_GET['post_type'], $_GET['orderby'], $_GET['order'] );
 		set_current_screen( 'front' );
 		unregister_taxonomy( 'sco_test_genre' );
+		unregister_taxonomy( 'sco_test_shared' );
 		unregister_post_type( 'sco_test_flat' );
 		unregister_post_type( 'sco_test_other' );
 
@@ -173,6 +174,54 @@ class QueryOrderTest extends WP_UnitTestCase {
 
 		$this->assertTrue( is_tax( 'sco_test_genre' ) );
 		$this->assertSame( array( 'B', 'C', 'A' ), $this->titles( $GLOBALS['wp_query'] ) );
+	}
+
+	/**
+	 * A query that sets only order, with no orderby, follows the ordine manuale and ignores order.
+	 */
+	public function test_order_without_orderby_follows_manual_order(): void {
+		$this->create_posts();
+
+		$query = new WP_Query(
+			array(
+				'post_type' => 'sco_test_flat',
+				'order'     => 'ASC',
+			)
+		);
+		$this->go_to( add_query_arg( 'order', 'asc', get_post_type_archive_link( 'sco_test_flat' ) ) );
+
+		$this->assertSame( array( 'B', 'C', 'A' ), $this->titles( $query ) );
+		$this->assertSame( array( 'B', 'C', 'A' ), $this->titles( $GLOBALS['wp_query'] ) );
+	}
+
+	/**
+	 * The archive of a taxonomy shared with attachments fetches attachments too, as in WordPress, so it keeps the native date order.
+	 */
+	public function test_taxonomy_archive_shared_with_attachments_is_unchanged(): void {
+		// Registered on image attachments only: get_object_taxonomies( 'attachment' ) misses it, get_taxonomies_for_attachments() finds it.
+		register_taxonomy(
+			'sco_test_shared',
+			array( 'sco_test_flat', 'attachment:image' ),
+			array(
+				'public' => true,
+			)
+		);
+		$ids  = $this->create_posts();
+		$term = self::factory()->term->create(
+			array(
+				'taxonomy' => 'sco_test_shared',
+				'name'     => 'Shared',
+			)
+		);
+		flush_rewrite_rules();
+		foreach ( $ids as $id ) {
+			wp_set_object_terms( $id, $term, 'sco_test_shared' );
+		}
+
+		$this->go_to( get_term_link( $term, 'sco_test_shared' ) );
+
+		$this->assertTrue( is_tax( 'sco_test_shared' ) );
+		$this->assertSame( array( 'A', 'C', 'B' ), $this->titles( $GLOBALS['wp_query'] ) );
 	}
 
 	/**

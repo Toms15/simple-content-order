@@ -1,0 +1,204 @@
+// @ts-check
+const { test, expect } = require( '@playwright/test' );
+const { readOption, restoreOption } = require( './utils/options' );
+const { createPost, deletePosts } = require( './utils/posts' );
+
+const OPTION = 'simple_content_order_post_types';
+const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+
+// The keyword keeps the site's other posts out of the loop.
+const KEYWORD = 'Qloopfixture';
+const DATE_ORDER = [ `${ KEYWORD } Alpha`, `${ KEYWORD } Charlie`, `${ KEYWORD } Bravo` ];
+const MANUAL_ORDER = [ `${ KEYWORD } Bravo`, `${ KEYWORD } Charlie`, `${ KEYWORD } Alpha` ];
+const LOOP_TITLES = '.wp-block-query .wp-block-post-title';
+
+/**
+ * Returns the markup of a Query Loop block that lists post titles.
+ *
+ * @param {Record<string, any>} query The block's `query` attribute, on top of the defaults.
+ * @return {string} Block markup.
+ */
+function queryLoop( query ) {
+	const attributes = {
+		queryId: 7,
+		query: { perPage: 10, pages: 0, offset: 0, postType: 'post', order: 'desc', orderBy: 'date', search: KEYWORD, inherit: false, ...query },
+	};
+	return `<!-- wp:query ${ JSON.stringify( attributes ) } --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->`;
+}
+
+/**
+ * Returns the post titles the editor preview of the Query Loop shows.
+ *
+ * The post being edited in the loop is rendered twice, as blocks and as a
+ * hidden preview: only the visible titles count.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {import('@playwright/test').Locator}
+ */
+function previewTitles( page ) {
+	return page.frameLocator( 'iframe[name="editor-canvas"]' ).locator( LOOP_TITLES ).filter( { visible: true } );
+}
+
+/**
+ * Opens a page in the block editor with its Query Loop block selected and the block settings shown.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          id   Page ID.
+ */
+async function editQueryLoop( page, id ) {
+	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+	await page.waitForFunction( () => window.wp?.data?.select( 'core/block-editor' ).getBlocks().length > 0 );
+	await page.evaluate( () => {
+		const { dispatch, select } = window.wp.data;
+		dispatch( 'core/preferences' ).set( 'core/edit-post', 'welcomeGuide', false );
+		const block = select( 'core/block-editor' ).getBlocks().find( ( { name } ) => 'core/query' === name );
+		dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		dispatch( 'core/interface' ).enableComplementaryArea( 'core', 'edit-post/block' );
+	} );
+}
+
+/**
+ * Updates the `query` attribute of the selected Query Loop block.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {Record<string, any>}             query Keys to change.
+ */
+async function setQuery( page, query ) {
+	await page.evaluate( ( changes ) => {
+		const { dispatch, select } = window.wp.data;
+		const block = select( 'core/block-editor' ).getSelectedBlock();
+		dispatch( 'core/block-editor' ).updateBlockAttributes( block.clientId, { query: { ...block.attributes.query, ...changes } } );
+	}, query );
+}
+
+/**
+ * Returns the `orderBy` of the selected Query Loop block.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<string>}
+ */
+function selectedOrderBy( page ) {
+	return page.evaluate( () => window.wp.data.select( 'core/block-editor' ).getSelectedBlock().attributes.query.orderBy );
+}
+
+test.describe( 'Manual order toggle of the Query Loop block', () => {
+	/** @type {any} */
+	let sortable;
+	/** @type {any} */
+	let initialized;
+	/** @type {number[]} */
+	let posts = [];
+
+	test.beforeAll( () => {
+		sortable = readOption( OPTION );
+		initialized = readOption( INITIALIZED_OPTION );
+	} );
+
+	test.beforeEach( () => {
+		// Marked as initialized, so enabling Posts doesn't renumber the site's posts.
+		restoreOption( INITIALIZED_OPTION, [ 'post' ] );
+		restoreOption( OPTION, [ 'post' ] );
+
+		// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
+		posts = [
+			createPost( 'post', { post_title: `${ KEYWORD } Alpha`, post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
+			createPost( 'post', { post_title: `${ KEYWORD } Bravo`, post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
+			createPost( 'post', { post_title: `${ KEYWORD } Charlie`, post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
+		];
+	} );
+
+	test.afterEach( () => {
+		deletePosts( posts );
+		restoreOption( OPTION, sortable );
+		restoreOption( INITIALIZED_OPTION, initialized );
+	} );
+
+	/**
+	 * Creates a published page holding a Query Loop block; deleted with the posts after the test.
+	 *
+	 * @param {Record<string, any>} query The block's `query` attribute, on top of the defaults.
+	 * @return {number} Page ID.
+	 */
+	function createLoopPage( query ) {
+		const id = createPost( 'page', { post_title: 'Query Loop fixture', post_status: 'publish', post_content: queryLoop( query ) } );
+		posts.push( id );
+		return id;
+	}
+
+	test( 'is off by default and leaves an existing loop in its order', async ( { page } ) => {
+		const id = createLoopPage( {} );
+
+		await page.goto( `/?page_id=${ id }` );
+		await expect( page.locator( LOOP_TITLES ) ).toHaveText( DATE_ORDER );
+
+		await editQueryLoop( page, id );
+		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
+		await expect( toggle ).toBeVisible();
+		await expect( toggle ).not.toBeChecked();
+		await expect( previewTitles( page ) ).toHaveText( DATE_ORDER );
+		expect( await selectedOrderBy( page ) ).toBe( 'date' );
+	} );
+
+	test( 'switched on, shows the ordine manuale in the preview and on the front end', async ( { page } ) => {
+		const id = createLoopPage( {} );
+
+		await editQueryLoop( page, id );
+		await page.getByRole( 'checkbox', { name: 'Manual order' } ).check();
+
+		await expect( previewTitles( page ) ).toHaveText( MANUAL_ORDER );
+
+		await page.keyboard.press( 'ControlOrMeta+s' );
+		await expect
+			.poll( () => page.evaluate( () => {
+				const editor = window.wp.data.select( 'core/editor' );
+				return ! editor.isSavingPost() && ! editor.isEditedPostDirty();
+			} ) )
+			.toBe( true );
+
+		await page.goto( `/?page_id=${ id }` );
+		await expect( page.locator( LOOP_TITLES ) ).toHaveText( MANUAL_ORDER );
+	} );
+
+	test( 'switched off, brings the loop back to the date order', async ( { page } ) => {
+		const id = createLoopPage( { orderBy: 'manual' } );
+
+		await editQueryLoop( page, id );
+		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
+		await expect( toggle ).toBeChecked();
+		await toggle.uncheck();
+
+		await expect( previewTitles( page ) ).toHaveText( DATE_ORDER );
+		expect( await selectedOrderBy( page ) ).toBe( 'date' );
+	} );
+
+	test( 'is hidden when the loop inherits the query', async ( { page } ) => {
+		const id = createLoopPage( {} );
+
+		await editQueryLoop( page, id );
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeVisible();
+		await setQuery( page, { inherit: true } );
+
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
+	} );
+
+	test( 'is hidden for a post type that is not ordinabile', async ( { page } ) => {
+		const id = createLoopPage( { postType: 'page' } );
+
+		await editQueryLoop( page, id );
+
+		await expect( page.getByRole( 'heading', { name: 'Settings' } ).first() ).toBeVisible();
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
+	} );
+
+	test( 'is hidden, and the date order restored, when the post type stops being ordinabile', async ( { page } ) => {
+		const id = createLoopPage( { orderBy: 'manual' } );
+		restoreOption( OPTION, [] );
+
+		await editQueryLoop( page, id );
+
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
+		await expect.poll( () => selectedOrderBy( page ) ).toBe( 'date' );
+		await expect( previewTitles( page ) ).toHaveText( DATE_ORDER );
+	} );
+} );
+

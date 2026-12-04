@@ -2,13 +2,13 @@
  * Adds the «Manual order» toggle to the settings of the Query Loop block.
  *
  * Shown when the block does not inherit the query and its post type is
- * ordinabile. Switched on, it sets the block's orderBy to `manual`; switched
- * off, back to the default date order.
+ * ordinabile. Switched on, it sets the block's orderBy to `manual`, in place
+ * of the "Order by" setting; switched off, back to the default date order.
  */
 ( function ( wp, settings ) {
 	const { addFilter } = wp.hooks;
 	const { createHigherOrderComponent } = wp.compose;
-	const { createElement: el, Fragment, useEffect } = wp.element;
+	const { createElement: el, Fragment, useEffect, useRef } = wp.element;
 	const { InspectorControls } = wp.blockEditor;
 	const { PanelBody, ToggleControl } = wp.components;
 	const { __ } = wp.i18n;
@@ -38,14 +38,21 @@
 		const available = canUseManualOrder( query );
 		const enabled = MANUAL === query.orderBy;
 
-		// A query that can no longer use the ordine manuale (it now inherits, or
-		// its post type is not ordinabile) goes back to the date order, which
-		// WordPress and the REST API accept for every post type.
+		// When the user makes the query inherit, or picks a post type that is not
+		// ordinabile, the loop goes back to the date order, which WordPress and the
+		// REST API accept for every post type. Only on such a change: a block that
+		// opens with `manual` no longer valid (its post type stopped being
+		// ordinabile) is left as saved, so opening the editor changes nothing and
+		// `manual` applies again once the post type is ordinabile again.
+		const previous = useRef( { inherit: query.inherit, postType: query.postType } );
 		useEffect( () => {
-			if ( enabled && ! available ) {
+			const changed = previous.current.inherit !== query.inherit || previous.current.postType !== query.postType;
+			previous.current = { inherit: query.inherit, postType: query.postType };
+			if ( changed && enabled && ! available ) {
 				setAttributes( { query: { ...query, orderBy: DEFAULT_ORDERBY } } );
 			}
-		}, [ enabled, available ] );
+			// Runs on the changes of the two keys only; `query` is read in the render they changed in.
+		}, [ query.inherit, query.postType ] );
 
 		const blockEdit = el( BlockEdit, props );
 		if ( ! available ) {
@@ -61,11 +68,11 @@
 				null,
 				el(
 					PanelBody,
-					{ title: __( 'Manual order', 'simple-content-order' ) },
+					{ title: __( 'Order', 'simple-content-order' ) },
 					el( ToggleControl, {
 						__nextHasNoMarginBottom: true,
 						label: __( 'Manual order', 'simple-content-order' ),
-						help: __( 'Show the content in the manual order set on the Reorder screen.', 'simple-content-order' ),
+						help: __( 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.', 'simple-content-order' ),
 						checked: enabled,
 						onChange: ( checked ) =>
 							setAttributes( { query: { ...query, orderBy: checked ? MANUAL : DEFAULT_ORDERBY } } ),

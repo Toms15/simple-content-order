@@ -171,14 +171,26 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 		expect( await selectedOrderBy( page ) ).toBe( 'date' );
 	} );
 
-	test( 'is hidden when the loop inherits the query', async ( { page } ) => {
-		const id = createLoopPage( {} );
+	test( 'is hidden, and the date order restored, when the user makes the loop inherit the query', async ( { page } ) => {
+		const id = createLoopPage( { orderBy: 'manual' } );
 
 		await editQueryLoop( page, id );
-		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeVisible();
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeChecked();
 		await setQuery( page, { inherit: true } );
 
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
+		await expect.poll( () => selectedOrderBy( page ) ).toBe( 'date' );
+	} );
+
+	test( 'is hidden, and the date order restored, when the user picks a post type that is not ordinabile', async ( { page } ) => {
+		const id = createLoopPage( { orderBy: 'manual' } );
+
+		await editQueryLoop( page, id );
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeChecked();
+		await setQuery( page, { postType: 'page' } );
+
+		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
+		await expect.poll( () => selectedOrderBy( page ) ).toBe( 'date' );
 	} );
 
 	test( 'is hidden for a post type that is not ordinabile', async ( { page } ) => {
@@ -190,15 +202,32 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
 	} );
 
-	test( 'is hidden, and the date order restored, when the post type stops being ordinabile', async ( { page } ) => {
+	test( 'leaves a saved loop as it is when its post type stopped being ordinabile', async ( { page } ) => {
 		const id = createLoopPage( { orderBy: 'manual' } );
 		restoreOption( OPTION, [] );
 
-		await editQueryLoop( page, id );
+		await page.goto( `/?page_id=${ id }` );
+		await expect( page.locator( LOOP_TITLES ) ).toHaveText( DATE_ORDER );
 
+		await editQueryLoop( page, id );
+		await expect( page.getByRole( 'heading', { name: 'Settings' } ).first() ).toBeVisible();
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
-		await expect.poll( () => selectedOrderBy( page ) ).toBe( 'date' );
-		await expect( previewTitles( page ) ).toHaveText( DATE_ORDER );
+		expect( await selectedOrderBy( page ) ).toBe( 'manual' );
+		// The REST API rejects `manual` for the post type, so the preview lists no posts.
+		await expect( previewTitles( page ) ).toHaveCount( 0 );
+		expect( await page.evaluate( () => window.wp.data.select( 'core/editor' ).isEditedPostDirty() ) ).toBe( false );
+	} );
+
+	test( 'switches off when another "Order by" option is picked', async ( { page } ) => {
+		const id = createLoopPage( { orderBy: 'manual' } );
+
+		await editQueryLoop( page, id );
+		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
+		await expect( toggle ).toBeChecked();
+		await setQuery( page, { orderBy: 'title', order: 'asc' } );
+
+		await expect( toggle ).not.toBeChecked();
+		await expect( previewTitles( page ) ).toHaveText( [ `${ KEYWORD } Alpha`, `${ KEYWORD } Bravo`, `${ KEYWORD } Charlie` ] );
 	} );
 } );
 

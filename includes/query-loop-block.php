@@ -22,9 +22,16 @@ const QUERY_LOOP_SCRIPT_HANDLE = 'simple-content-order-query-loop';
 /**
  * Loads the Query Loop toggle in the block editor, with the post types ordinabili it is shown for.
  *
+ * Skipped when no post type is ordinabile: the toggle could not show.
+ *
  * @return void
  */
 function enqueue_query_loop_script(): void {
+	$post_types = get_sortable_post_types();
+	if ( ! $post_types ) {
+		return;
+	}
+
 	wp_enqueue_script(
 		QUERY_LOOP_SCRIPT_HANDLE,
 		plugins_url( 'assets/js/query-loop.js', PLUGIN_FILE ),
@@ -37,7 +44,7 @@ function enqueue_query_loop_script(): void {
 		'window.simpleContentOrderQueryLoop = ' . wp_json_encode(
 			array(
 				'orderby'   => MANUAL_ORDERBY,
-				'postTypes' => get_sortable_post_types(),
+				'postTypes' => $post_types,
 			)
 		) . ';',
 		'before'

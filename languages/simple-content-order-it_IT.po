@@ -142,11 +142,14 @@ msgstr "Scegli i post type i cui contenuti vuoi disporre in un ordine manuale."
 msgid "Moved to position %1$d of %2$d."
 msgstr "Spostato in posizione %1$d di %2$d."
 
-#: assets/js/query-loop.js:64
-#: assets/js/query-loop.js:67
+#: assets/js/query-loop.js:74
 msgid "Manual order"
 msgstr "Ordine manuale"
 
-#: assets/js/query-loop.js:68
-msgid "Show the content in the manual order set on the Reorder screen."
-msgstr "Mostra i contenuti nell'ordine manuale impostato nella Pagina Ordina."
+#: assets/js/query-loop.js:71
+msgid "Order"
+msgstr "Ordinamento"
+
+#: assets/js/query-loop.js:75
+msgid "Show the content in the manual order set on the Reorder screen, instead of the \"Order by\" setting."
+msgstr "Mostra i contenuti nell'ordine manuale impostato nella Pagina Ordina, al posto dell'impostazione «Ordina per»."

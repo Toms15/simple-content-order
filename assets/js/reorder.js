@@ -7,6 +7,11 @@
  * calls orderChanged(): the list itself is the order being edited, compared
  * with the last saved one to tell whether there are unsaved changes.
  *
+ * The list carries the state of the order it shows (`data-state`), sent with
+ * every save: if the order changed meanwhile the server refuses the save with
+ * a 409. The page then asks to reload and keeps the unsaved changes on screen,
+ * with "Save order" off, until it is reloaded.
+ *
  * @package SimpleContentOrder
  */
 ( function ( $, wp ) {
@@ -28,6 +33,8 @@
 		saved: readOrder(),
 		/** Whether a "Save order" request is under way. */
 		saving: false,
+		/** Whether the server refused a save because the order changed since the page was opened. */
+		conflict: false,
 		/** @type {HTMLButtonElement[]} Arrow buttons disabled at the ends of the list. */
 		edgeButtons: [],
 	};
@@ -52,10 +59,11 @@
 	}
 
 	/**
-	 * Enables "Save order" only when there is something to save and no save under way.
+	 * Enables "Save order" only when there is something to save, no save under
+	 * way and no conflict: after one, only reloading the page can save.
 	 */
 	function updateSaveButton() {
-		saveButton.disabled = state.saving || ! hasUnsavedChanges();
+		saveButton.disabled = state.saving || state.conflict || ! hasUnsavedChanges();
 	}
 
 	/**
@@ -99,7 +107,10 @@
 	 * Call after any row is moved.
 	 */
 	function orderChanged() {
-		hideNotice();
+		// The request to reload stays up until the page is reloaded.
+		if ( ! state.conflict ) {
+			hideNotice();
+		}
 		updateMoveButtons();
 		updateSaveButton();
 	}
@@ -140,7 +151,7 @@
 	 * Sends the order shown in the list to be saved.
 	 */
 	function save() {
-		if ( state.saving || ! hasUnsavedChanges() ) {
+		if ( state.saving || state.conflict || ! hasUnsavedChanges() ) {
 			return;
 		}
 
@@ -160,18 +171,23 @@
 				nonce: list.dataset.nonce,
 				// One field, not one per post: PHP drops fields past max_input_vars.
 				order: order.join( ',' ),
+				state: list.dataset.state,
 			},
 		} )
 			.done( ( response ) => {
 				if ( response && response.success ) {
 					// Rows moved while the request was under way stay unsaved.
 					state.saved = order;
+					// The state of the order just saved, which the next save starts from.
+					list.dataset.state = response.data.state;
 					showNotice( 'success', response.data.message );
 				} else {
 					showNotice( 'error', response?.data?.message || __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
 				}
 			} )
 			.fail( ( xhr ) => {
+				// Nothing was written: the rows stay as they are, for the user to see before reloading.
+				state.conflict = 409 === xhr.status;
 				showNotice( 'error', xhr.responseJSON?.data?.message || __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
 			} )
 			.always( () => {

@@ -114,9 +114,11 @@ const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', '
  *
  * They are for display only. Never pass them to wp_update_post() or anything
  * that saves a post: the empty content and excerpt would be written over the
- * real ones. Nor use them to detect conflicts: saving the ordine manuale and
- * checking it has not changed must work on IDs and `menu_order` read again
- * from the database.
+ * real ones. Their `ID` and `menu_order` come from the same single read as the
+ * rest of the list, so they describe exactly what the Pagina Ordina shows:
+ * get_reorder_list() sums them up into the state the page carries. Saving the
+ * ordine manuale, and checking at save time that it has not changed, never
+ * starts from them: it reads IDs and `menu_order` again from the database.
  *
  * @param string $post_type Post type slug.
  * @return \WP_Post[] Light posts, first to last.
@@ -124,26 +126,54 @@ const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', '
 function get_manual_order_posts( string $post_type ): array {
 	global $wpdb;
 
-	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
-	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
-	$columns      = implode( ', ', LIST_COLUMNS );
+	$columns = implode( ', ', LIST_COLUMNS );
+	$where   = get_listed_posts_where( $post_type );
 
 	// WP_Query always selects every column, content included: ~1000 heavy posts could exhaust the memory.
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $columns is a constant list; $placeholders only holds %s.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read-only list for one admin screen, rendered right away.
-	$rows = $wpdb->get_results(
-		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
-		$wpdb->prepare(
-			"SELECT {$columns} FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ({$placeholders}) ORDER BY menu_order ASC, post_date DESC, ID DESC",
-			$post_type,
-			...$statuses
-		)
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Read-only list for one admin screen, rendered right away; $columns is a constant list, $where is prepared by get_listed_posts_where().
+	$rows = $wpdb->get_results( "SELECT {$columns} FROM {$wpdb->posts} WHERE {$where} ORDER BY menu_order ASC, post_date DESC, ID DESC" );
 
 	return array_map(
 		static fn( object $row ): \WP_Post => new \WP_Post( sanitize_post( $row, 'raw' ) ),
 		(array) $rows
+	);
+}
+
+/**
+ * Reads the posts the Pagina Ordina lists and the state of their order, together.
+ *
+ * The state (see get_order_state()) goes with the page, which sends it back on
+ * "Save order" so a save made from an order that has changed since is refused.
+ * It is summed up from the `ID` and `menu_order` of the very rows listed, read
+ * in one SELECT: a single statement reads one consistent snapshot, so no write
+ * can fall between the list and its state, not even one that takes no lock of
+ * the ordine manuale (trashing, restoring, the Order field of Quick Edit).
+ *
+ * No lock is taken: with one read there is nothing to keep apart, and a save's
+ * write is one statement too, which the read sees either whole or not at all.
+ * Opening the page never waits for a save under way.
+ *
+ * @param string $post_type Post type slug.
+ * @return array{posts: \WP_Post[], state: string} Light posts, first to last,
+ *         from get_manual_order_posts(), and the state of the order.
+ */
+function get_reorder_list( string $post_type ): array {
+	global $wpdb;
+
+	// With a replicated database, the primary: a lagging replica would show an old order, whose save is a conflict.
+	if ( method_exists( $wpdb, 'send_reads_to_masters' ) ) {
+		$wpdb->send_reads_to_masters();
+	}
+
+	$posts  = get_manual_order_posts( $post_type );
+	$orders = array();
+	foreach ( $posts as $post ) {
+		$orders[ (int) $post->ID ] = (int) $post->menu_order;
+	}
+
+	return array(
+		'posts' => $posts,
+		'state' => get_order_state( $orders ),
 	);
 }
 
@@ -308,7 +338,8 @@ function enqueue_reorder_assets(): void {
  */
 function render_reorder_page( string $post_type ): void {
 	$title = get_reorder_page_title( $post_type );
-	$posts = get_manual_order_posts( $post_type );
+	$list  = get_reorder_list( $post_type );
+	$posts = $list['posts'];
 	?>
 	<div class="wrap">
 		<h1 id="simple-content-order-title"><?php echo esc_html( $title ); ?></h1>
@@ -331,6 +362,7 @@ function render_reorder_page( string $post_type ): void {
 				class="simple-content-order-list"
 				data-post-type="<?php echo esc_attr( $post_type ); ?>"
 				data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
+				data-state="<?php echo esc_attr( $list['state'] ); ?>"
 				aria-labelledby="simple-content-order-title"
 			>
 				<?php

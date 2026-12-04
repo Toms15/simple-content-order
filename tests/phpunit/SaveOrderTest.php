@@ -10,6 +10,7 @@ namespace SimpleContentOrder\Tests;
 use WP_Ajax_UnitTestCase;
 use WPAjaxDieContinueException;
 
+use function SimpleContentOrder\get_reorder_list;
 use function SimpleContentOrder\get_save_order_nonce_action;
 use function SimpleContentOrder\is_initialized_post_type;
 use function SimpleContentOrder\load_reorder_page;
@@ -287,6 +288,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 				array(
 					'post_type' => 'sco_test_flat',
 					'nonce'     => wp_create_nonce( get_save_order_nonce_action( 'sco_test_flat' ) ),
+					'state'     => get_reorder_list( 'sco_test_flat' )['state'],
 					'order'     => implode( ',', array_reverse( $ids ) ),
 				)
 			);
@@ -427,6 +429,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 			array(
 				'post_type' => 'sco_test_flat',
 				'nonce'     => wp_create_nonce( get_save_order_nonce_action( 'sco_test_flat' ) ),
+				'state'     => get_reorder_list( 'sco_test_flat' )['state'],
 				'order'     => $b . ',' . $a,
 			)
 		);

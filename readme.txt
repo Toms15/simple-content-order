@@ -30,7 +30,7 @@ Pass `'orderby' => 'manual'` to `new WP_Query` or `get_posts()`, or `?orderby=ma
 
 = Where do new posts go? =
 
-At the top of the manual order of a sortable post type, whatever status they are created in (an auto-draft counts once it is first saved) and however they are created: the editors, the REST API, WP-CLI, importers, duplicates. To do so the new post gets a `menu_order` one less than the lowest of the other posts, which can be negative; the other posts are not touched, so their order stays as it is. Editing a post never moves it, unless you change its Order field (post types with page attributes). In the classic editor that field is ignored while the post is being created, until it is first saved and the page reloads. Posts of post types that are not sortable keep the `menu_order` they are created with.
+At the top of the manual order of a sortable post type, whatever status they are created in (an auto-draft counts once it is first saved) and however they are created: the editors, the REST API, WP-CLI, importers, duplicates. To do so the new post gets a `menu_order` one less than the lowest of the other posts, which can be negative; the other posts are not touched, so their order stays as it is. Editing a post never moves it, unless you change its Order field (post types with page attributes). While a post is being created its Order field is ignored and the post goes first; set the Order once the post is saved (in the classic editor, after the page reloads), or use the Reorder screen. Posts of post types that are not sortable keep the `menu_order` they are created with.
 
 == Changelog ==
 

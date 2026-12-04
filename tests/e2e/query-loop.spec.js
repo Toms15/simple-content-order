@@ -204,7 +204,10 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 
 	test( 'leaves a saved loop as it is when its post type stopped being ordinabile', async ( { page } ) => {
 		const id = createLoopPage( { orderBy: 'manual' } );
-		restoreOption( OPTION, [] );
+		// Posts stop being ordinabile; Books still are, so the editor script loads.
+		// Marked as initialized, so enabling Books doesn't renumber the site's Books.
+		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book' ] );
+		restoreOption( OPTION, [ 'sco_book' ] );
 
 		await page.goto( `/?page_id=${ id }` );
 		await expect( page.locator( LOOP_TITLES ) ).toHaveText( DATE_ORDER );
@@ -213,6 +216,8 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 		await expect( page.getByRole( 'heading', { name: 'Settings' } ).first() ).toBeVisible();
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toHaveCount( 0 );
 		expect( await selectedOrderBy( page ) ).toBe( 'manual' );
+		await expect( page.locator( '.components-notice.is-warning' ) ).toContainText( 'The manual order is not available for this post type' );
+		await expect( page.locator( '.components-notice.is-warning .components-notice__dismiss' ) ).toHaveCount( 0 );
 		// The REST API rejects `manual` for the post type, so the preview lists no posts.
 		await expect( previewTitles( page ) ).toHaveCount( 0 );
 		expect( await page.evaluate( () => window.wp.data.select( 'core/editor' ).isEditedPostDirty() ) ).toBe( false );

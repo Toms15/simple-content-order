@@ -10,7 +10,7 @@
 	const { createHigherOrderComponent } = wp.compose;
 	const { createElement: el, Fragment, useEffect, useRef } = wp.element;
 	const { InspectorControls } = wp.blockEditor;
-	const { PanelBody, ToggleControl } = wp.components;
+	const { Notice, PanelBody, ToggleControl } = wp.components;
 	const { __ } = wp.i18n;
 
 	const MANUAL = settings.orderby;
@@ -55,6 +55,31 @@
 		}, [ query.inherit, query.postType ] );
 
 		const blockEdit = el( BlockEdit, props );
+
+		// A block saved with `manual` whose post type is no longer ordinabile: the
+		// toggle can't show, so a warning tells why the preview is empty and how
+		// to choose another order.
+		if ( enabled && ! query.inherit && ! available ) {
+			return el(
+				Fragment,
+				null,
+				blockEdit,
+				el(
+					InspectorControls,
+					null,
+					el(
+						PanelBody,
+						{ title: __( 'Order', 'simple-content-order' ) },
+						el(
+							Notice,
+							{ status: 'warning', isDismissible: false },
+							__( 'The manual order is not available for this post type: the site shows this loop by date and the preview is empty. Pick an option in "Order by" to choose another order.', 'simple-content-order' )
+						)
+					)
+				)
+			);
+		}
+
 		if ( ! available ) {
 			return blockEdit;
 		}

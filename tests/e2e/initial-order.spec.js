@@ -120,6 +120,8 @@ test.describe( 'Initial manual order', () => {
 	} );
 
 	test( 'the first enabling orders posts by date, newest first; re-enabling keeps the order', async ( { page } ) => {
+		// Some twenty WP-CLI calls, over a second each: past the default 30 s on a slow machine.
+		test.slow();
 		await saveBooks( page, true );
 
 		// Compare positions, not exact values: the site may have other Books.

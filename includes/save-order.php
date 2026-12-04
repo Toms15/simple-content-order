@@ -130,7 +130,8 @@ function supports_several_named_locks( string $server_info ): bool {
 	if ( $mariadb ) {
 		$server_info = (string) preg_replace( '/^5\.5\.5-/', '', $server_info );
 	}
-	// Aurora reports `5.7.mysql_aurora.…`: the dot left at the end would rank 5.7. below 5.7.
+	// Aurora reports `5.7.mysql_aurora.…`, leaving `5.7.`: the trailing dot is dropped so the result
+	// doesn't depend on PHP's version_compare(), which ranks `5.7.` below `5.7` on PHP 8.1 but not on 8.4.
 	$version = rtrim( (string) preg_replace( '/[^0-9.].*/', '', $server_info ), '.' );
 
 	return version_compare( $version, $mariadb ? '10.0.2' : '5.7', '>=' );

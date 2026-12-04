@@ -97,6 +97,26 @@ class TranslationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Every string with a placeholder tells translators what goes in it.
+	 */
+	public function test_pot_explains_every_placeholder(): void {
+		$pot          = self::read_po( 'simple-content-order.pot' );
+		$placeholders = 0;
+
+		foreach ( $pot->entries as $key => $entry ) {
+			// A printf placeholder such as %s, %d or %1$d, not an escaped %%.
+			if ( ! preg_match( '/(?<!%)%(?:\d+\$)?[bcdeEfFgGosuxX]/', $entry->singular . $entry->plural ) ) {
+				continue;
+			}
+
+			++$placeholders;
+			$this->assertStringContainsString( 'translators:', (string) $entry->extracted_comments, "“{$key}” has a translators: comment." );
+		}
+
+		$this->assertGreaterThan( 0, $placeholders );
+	}
+
+	/**
 	 * The Italian .po translates every string of the .pot, none of them fuzzy,
 	 * and no string the .pot no longer has.
 	 */

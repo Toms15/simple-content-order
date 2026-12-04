@@ -148,6 +148,36 @@ function get_manual_order_posts( string $post_type ): array {
 }
 
 /**
+ * Reads the posts the Pagina Ordina lists and the state of their order, together.
+ *
+ * The state (see get_order_state()) goes with the page, which sends it back on
+ * "Save order" so a save made from an order that has changed since is refused.
+ * It is worked out from IDs and `menu_order` read again from the database, not
+ * from the light posts, and both reads run under the lock of the ordine
+ * manuale: no save, nor a new post placed first, can slip in between and leave
+ * the state newer than the list. Past the wait for the lock (another write
+ * stuck for seconds) the page is read without it rather than not shown.
+ *
+ * @param string $post_type Post type slug.
+ * @return array{posts: \WP_Post[], state: string} Light posts, first to last,
+ *         from get_manual_order_posts(), and the state of the order.
+ */
+function get_reorder_list( string $post_type ): array {
+	$locked = lock_manual_order( $post_type );
+
+	try {
+		return array(
+			'posts' => get_manual_order_posts( $post_type ),
+			'state' => get_order_state( get_current_menu_orders( $post_type ) ),
+		);
+	} finally {
+		if ( $locked ) {
+			unlock_manual_order( $post_type );
+		}
+	}
+}
+
+/**
  * Returns the edit link of a post in the Pagina Ordina list, if the user may edit it.
  *
  * Works like get_edit_post_link(), filter included, but checks `edit_post`
@@ -308,7 +338,8 @@ function enqueue_reorder_assets(): void {
  */
 function render_reorder_page( string $post_type ): void {
 	$title = get_reorder_page_title( $post_type );
-	$posts = get_manual_order_posts( $post_type );
+	$list  = get_reorder_list( $post_type );
+	$posts = $list['posts'];
 	?>
 	<div class="wrap">
 		<h1 id="simple-content-order-title"><?php echo esc_html( $title ); ?></h1>
@@ -331,6 +362,7 @@ function render_reorder_page( string $post_type ): void {
 				class="simple-content-order-list"
 				data-post-type="<?php echo esc_attr( $post_type ); ?>"
 				data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
+				data-state="<?php echo esc_attr( $list['state'] ); ?>"
 				aria-labelledby="simple-content-order-title"
 			>
 				<?php

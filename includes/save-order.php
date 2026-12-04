@@ -27,6 +27,11 @@ const SAVE_ORDER_ACTION = 'simple-content-order-save-order';
 const CACHE_CLEAN_BATCH = 100;
 
 /**
+ * Seconds a save waits for another write of the same ordine manuale to finish.
+ */
+const ORDER_LOCK_TIMEOUT = 5;
+
+/**
  * Returns the nonce action of the "Save order" request of a post type.
  *
  * The post type is part of the action, so a nonce printed on one Pagina Ordina
@@ -77,20 +82,114 @@ function get_current_menu_orders( string $post_type ): array {
 }
 
 /**
+ * Sums up the state of an ordine manuale: which posts it holds and their `menu_order`.
+ *
+ * The Pagina Ordina carries the state of the order it shows and sends it back
+ * with "Save order": a different state at save time means the order changed
+ * meanwhile. Any change of the set of IDs counts, a post created, trashed,
+ * restored or moved to another post type, and so does any changed `menu_order`,
+ * even when the others keep theirs (a new post goes first with the lowest
+ * `menu_order` minus one, touching no other post).
+ *
+ * @param array<int, int> $menu_orders `menu_order` keyed by post ID, from get_current_menu_orders().
+ * @return string Opaque token, the same for the same IDs and `menu_order` in any key order.
+ */
+function get_order_state( array $menu_orders ): string {
+	ksort( $menu_orders, SORT_NUMERIC );
+
+	$pairs = array();
+	foreach ( $menu_orders as $id => $menu_order ) {
+		$pairs[] = (int) $id . ':' . (int) $menu_order;
+	}
+
+	return hash( 'sha256', implode( ',', $pairs ) );
+}
+
+/**
+ * Returns the name of the database lock that guards the ordine manuale of a post type.
+ *
+ * Database locks are shared by every database of the server, so the name
+ * carries the database and the posts table as well as the post type.
+ *
+ * @param string $post_type Post type slug.
+ * @return string Lock name, within the 64 characters MySQL allows.
+ */
+function get_order_lock_name( string $post_type ): string {
+	global $wpdb;
+
+	return 'simple_content_order_' . md5( DB_NAME . '|' . $wpdb->posts . '|' . $post_type );
+}
+
+/**
+ * Takes the lock that guards the ordine manuale of a post type.
+ *
+ * Whoever reads the order to check it and then writes it (saving, placing a
+ * new post first) or reads the order and its state together (the Pagina
+ * Ordina) holds the lock meanwhile, so no other of them runs in between.
+ *
+ * @param string $post_type Post type slug.
+ * @param int    $timeout   Seconds to wait for the lock.
+ * @return bool|null True once taken, false if it is still held by another
+ *                   request after `$timeout`, null if the database offers no
+ *                   such locks (the caller goes on without one).
+ */
+function lock_manual_order( string $post_type, int $timeout = ORDER_LOCK_TIMEOUT ): ?bool {
+	global $wpdb;
+
+	$shown = $wpdb->hide_errors();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
+	$taken = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', get_order_lock_name( $post_type ), $timeout ) );
+	$wpdb->show_errors( $shown );
+
+	return null === $taken ? null : '1' === (string) $taken;
+}
+
+/**
+ * Releases the lock taken with lock_manual_order().
+ *
+ * @param string $post_type Post type slug.
+ * @return void
+ */
+function unlock_manual_order( string $post_type ): void {
+	global $wpdb;
+
+	$shown = $wpdb->hide_errors();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock, not data.
+	$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', get_order_lock_name( $post_type ) ) );
+	$wpdb->show_errors( $shown );
+}
+
+/**
  * Checks a new sequence against the posts in the ordine manuale, before anything is written.
  *
  * This is the single gate a save goes through: every check that can refuse a
  * save, including telling whether the order changed since the Pagina Ordina
  * was opened, belongs here, so a refused save never writes a thing.
  *
- * @param string          $post_type Post type slug.
- * @param int[]           $ids       Post IDs in the new order.
- * @param array<int, int> $current   `menu_order` keyed by post ID, from get_current_menu_orders().
+ * With `$opened_state`, the state of the order the Pagina Ordina showed, the
+ * sequence is refused if the order has changed since (see get_order_state()),
+ * and must list every post of the order, as the Pagina Ordina does. The
+ * conflict is checked before the posts: a post trashed meanwhile is a change
+ * of the order, not a foreign post.
+ *
+ * @param string          $post_type    Post type slug.
+ * @param int[]           $ids          Post IDs in the new order.
+ * @param array<int, int> $current      `menu_order` keyed by post ID, from get_current_menu_orders().
+ * @param string|null     $opened_state State of the order when the Pagina Ordina was opened, from
+ *                                      get_order_state(); null to skip the conflict check.
  * @return \WP_Error|null Why the sequence is refused, or null if it may be saved.
  */
-function validate_manual_order( string $post_type, array $ids, array $current ): ?\WP_Error {
+function validate_manual_order( string $post_type, array $ids, array $current, ?string $opened_state = null ): ?\WP_Error {
 	if ( ! $ids ) {
 		return new \WP_Error( 'simple_content_order_empty_order', __( 'There is no order to save.', 'simple-content-order' ) );
+	}
+
+	if ( null !== $opened_state && ! hash_equals( get_order_state( $current ), $opened_state ) ) {
+		return new \WP_Error(
+			'simple_content_order_conflict',
+			__( 'The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost.', 'simple-content-order' ),
+			array( 'post_type' => $post_type )
+		);
 	}
 
 	if ( count( $ids ) !== count( array_unique( $ids ) ) ) {
@@ -106,6 +205,10 @@ function validate_manual_order( string $post_type, array $ids, array $current ):
 				array( 'post_type' => $post_type )
 			);
 		}
+	}
+
+	if ( null !== $opened_state && count( $ids ) !== count( $current ) ) {
+		return new \WP_Error( 'simple_content_order_incomplete_order', __( 'The order does not list every item. Reload the page and try again.', 'simple-content-order' ) );
 	}
 
 	return null;
@@ -146,27 +249,76 @@ function clean_saved_posts_cache( array $ids ): void {
  *
  * Any post of the post type left out of `$ids` keeps its `menu_order`.
  *
+ * With `$opened_state`, the save is refused, writing nothing, if the order has
+ * changed since that state was read (see validate_manual_order()).
+ *
  * A successful save also records the post type as initialized: the Pagina
  * Ordina retries a missing initialization when it opens, which would otherwise
  * overwrite the order just saved with the order by date.
  *
  * Does not check capabilities or nonces: the "Save order" request does.
  *
- * @param string $post_type Post type slug.
- * @param int[]  $ids       Post IDs in the new order, first to last.
+ * @param string      $post_type    Post type slug.
+ * @param int[]       $ids          Post IDs in the new order, first to last.
+ * @param string|null $opened_state State of the order the new one was made from, from
+ *                                  get_order_state(); null to skip the conflict check.
  * @return int|\WP_Error Number of posts whose `menu_order` changed, or why
  *                       nothing was saved.
  */
-function save_manual_order( string $post_type, array $ids ): int|\WP_Error {
-	global $wpdb;
+function save_manual_order( string $post_type, array $ids, ?string $opened_state = null ): int|\WP_Error {
+	$saved = save_manual_order_with_state( $post_type, $ids, $opened_state );
 
+	return is_wp_error( $saved ) ? $saved : $saved['changed'];
+}
+
+/**
+ * Saves a new ordine manuale for a post type, like save_manual_order(), and returns its new state.
+ *
+ * The check and the write run under the lock of the ordine manuale (see
+ * lock_manual_order()), so no other save, and no new post placed first, can
+ * change the order between them. The new state is worked out from the order
+ * read under the lock plus the posts written, not read again: any change made
+ * by anyone else afterwards makes the next save of the same page a conflict.
+ *
+ * @param string      $post_type    Post type slug.
+ * @param int[]       $ids          Post IDs in the new order, first to last.
+ * @param string|null $opened_state State of the order the new one was made from; null to skip the conflict check.
+ * @return array{changed: int, state: string}|\WP_Error Number of posts whose
+ *         `menu_order` changed and the state of the order once saved, or why
+ *         nothing was saved.
+ */
+function save_manual_order_with_state( string $post_type, array $ids, ?string $opened_state = null ): array|\WP_Error {
 	if ( ! is_sortable_post_type( $post_type ) ) {
 		return new \WP_Error( 'simple_content_order_not_sortable', __( 'This content cannot be sorted.', 'simple-content-order' ) );
 	}
 
-	$ids     = array_values( array_map( 'intval', $ids ) );
+	$locked = lock_manual_order( $post_type );
+	if ( false === $locked ) {
+		return new \WP_Error( 'simple_content_order_busy', __( 'The order is being saved by someone else. Please try again in a moment.', 'simple-content-order' ) );
+	}
+
+	try {
+		return write_manual_order( $post_type, array_values( array_map( 'intval', $ids ) ), $opened_state );
+	} finally {
+		if ( $locked ) {
+			unlock_manual_order( $post_type );
+		}
+	}
+}
+
+/**
+ * Checks and writes a new ordine manuale; the caller holds its lock.
+ *
+ * @param string      $post_type    Post type slug, ordinabile.
+ * @param int[]       $ids          Post IDs in the new order, first to last.
+ * @param string|null $opened_state State of the order the new one was made from; null to skip the conflict check.
+ * @return array{changed: int, state: string}|\WP_Error See save_manual_order_with_state().
+ */
+function write_manual_order( string $post_type, array $ids, ?string $opened_state ): array|\WP_Error {
+	global $wpdb;
+
 	$current = get_current_menu_orders( $post_type );
-	$refused = validate_manual_order( $post_type, $ids, $current );
+	$refused = validate_manual_order( $post_type, $ids, $current, $opened_state );
 	if ( $refused ) {
 		return $refused;
 	}
@@ -216,7 +368,10 @@ function save_manual_order( string $post_type, array $ids ): int|\WP_Error {
 
 	mark_post_type_initialized( $post_type );
 
-	return count( $changes );
+	return array(
+		'changed' => count( $changes ),
+		'state'   => get_order_state( array_replace( $current, $changes ) ),
+	);
 }
 
 /**
@@ -241,8 +396,11 @@ function parse_submitted_order( mixed $value ): ?array {
  * Handles the "Save order" request of the Pagina Ordina.
  *
  * Checks the nonce of the post type and that the user may reorder it (its
- * `edit_others_posts`), then saves the order. Answers with JSON: on success the
- * number of changed posts and a message, on failure a message and an HTTP error.
+ * `edit_others_posts`), then saves the order unless it changed since the page
+ * was opened (the `state` field, see get_order_state()). Answers with JSON: on
+ * success the number of changed posts, the new state of the order and a
+ * message; on failure an error code, a message and an HTTP error, 409 for a
+ * conflict.
  *
  * @return void
  */
@@ -273,15 +431,29 @@ function ajax_save_manual_order(): void {
 		);
 	}
 
-	$result = save_manual_order( $post_type, $ids );
+	// A page that sends no state (one opened before an update of the plugin) can't tell what it showed: a conflict.
+	$opened_state = isset( $_POST['state'] ) && is_string( $_POST['state'] ) ? sanitize_text_field( wp_unslash( $_POST['state'] ) ) : '';
+
+	$result = save_manual_order_with_state( $post_type, $ids, $opened_state );
 	if ( is_wp_error( $result ) ) {
-		$status = 'simple_content_order_write_failed' === $result->get_error_code() ? 500 : 400;
-		wp_send_json_error( array( 'message' => $result->get_error_message() ), $status );
+		$statuses = array(
+			'simple_content_order_conflict'     => 409,
+			'simple_content_order_busy'         => 503,
+			'simple_content_order_write_failed' => 500,
+		);
+		wp_send_json_error(
+			array(
+				'code'    => $result->get_error_code(),
+				'message' => $result->get_error_message(),
+			),
+			$statuses[ $result->get_error_code() ] ?? 400
+		);
 	}
 
 	wp_send_json_success(
 		array(
-			'changed' => $result,
+			'changed' => $result['changed'],
+			'state'   => $result['state'],
 			'message' => __( 'Order saved.', 'simple-content-order' ),
 		)
 	);

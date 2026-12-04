@@ -205,6 +205,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			try {
 				await page.goto( BOOKS_URL );
 				const nonce = await page.locator( '#simple-content-order-list' ).getAttribute( 'data-nonce' );
+				const state = String( await page.locator( '#simple-content-order-list' ).getAttribute( 'data-state' ) );
 
 				/**
 				 * Sends a "Save order" request with the admin's cookies.
@@ -220,7 +221,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 				const otherPostType = await send( { post_type: 'post', nonce: String( nonce ), order: `${ post }` } );
 				expect( otherPostType.status() ).toBe( 403 );
 
-				const foreign = await send( { nonce: String( nonce ), order: `${ bravo },${ alpha },${ post }` } );
+				const foreign = await send( { nonce: String( nonce ), state, order: `${ bravo },${ alpha },${ post }` } );
 				expect( foreign.status() ).toBe( 400 );
 				expect( ( await foreign.json() ).success ).toBe( false );
 

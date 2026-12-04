@@ -35,87 +35,87 @@ msgstr "Tommaso Costantini"
 msgid "Reorder %s"
 msgstr "Ordina %s"
 
-#: includes/reorder-page.php:235
+#: includes/reorder-page.php:264
 msgid "Reorder"
 msgstr "Ordina"
 
-#: includes/reorder-page.php:268
+#: includes/reorder-page.php:297
 #: includes/settings.php:165
 msgid "Sorry, you are not allowed to access this page."
 msgstr "Non hai i permessi per accedere a questa pagina."
 
-#: includes/reorder-page.php:319
+#: includes/reorder-page.php:349
 msgid "Drag the items, or move them with the arrow buttons, into the order you want, then save it."
 msgstr "Trascina gli elementi, o spostali con i pulsanti freccia, nell'ordine che preferisci, poi salva l'ordine."
 
-#: includes/reorder-page.php:323
+#: includes/reorder-page.php:353
 msgid "Save order"
 msgstr "Salva ordine"
 
-#: includes/reorder-page.php:362
+#: includes/reorder-page.php:393
 msgid "(no title)"
 msgstr "(senza titolo)"
 
 #. translators: %d: post ID.
-#: includes/reorder-page.php:375
+#: includes/reorder-page.php:406
 #, php-format
 msgid "ID: %d"
 msgstr "ID: %d"
 
-#: includes/reorder-page.php:380
+#: includes/reorder-page.php:411
 msgid "Edit"
 msgstr "Modifica"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:384
+#: includes/reorder-page.php:415
 #, php-format
 msgid "“%s”"
 msgstr "“%s”"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:395
+#: includes/reorder-page.php:426
 #, php-format
 msgid "Move “%s” up"
 msgstr "Sposta “%s” in su"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:404
+#: includes/reorder-page.php:435
 #, php-format
 msgid "Move “%s” down"
 msgstr "Sposta “%s” in giù"
 
-#: includes/save-order.php:93
-#: includes/save-order.php:271
+#: includes/save-order.php:184
+#: includes/save-order.php:429
 msgid "There is no order to save."
 msgstr "Non c'è nessun ordine da salvare."
 
-#: includes/save-order.php:97
+#: includes/save-order.php:196
 msgid "The order lists the same item more than once."
 msgstr "L'ordine contiene lo stesso elemento più di una volta."
 
-#: includes/save-order.php:105
+#: includes/save-order.php:204
 msgid "The order holds an item that cannot be sorted here."
 msgstr "L'ordine contiene un elemento che non si può ordinare qui."
 
-#: includes/save-order.php:164
+#: includes/save-order.php:292
 msgid "This content cannot be sorted."
 msgstr "Questi contenuti non si possono ordinare."
 
-#: includes/save-order.php:211
-#: assets/js/reorder.js:171
-#: assets/js/reorder.js:175
+#: includes/save-order.php:363
+#: assets/js/reorder.js:185
+#: assets/js/reorder.js:191
 msgid "The order could not be saved. Please try again."
 msgstr "Non è stato possibile salvare l'ordine. Riprova."
 
-#: includes/save-order.php:256
+#: includes/save-order.php:414
 msgid "Your session has expired. Please reload the page."
 msgstr "La sessione è scaduta. Ricarica la pagina."
 
-#: includes/save-order.php:263
+#: includes/save-order.php:421
 msgid "Sorry, you are not allowed to reorder this content."
 msgstr "Non hai i permessi per ordinare questi contenuti."
 
-#: includes/save-order.php:285
+#: includes/save-order.php:457
 msgid "Order saved."
 msgstr "Ordine salvato."
 
@@ -137,7 +137,7 @@ msgid "Choose the post types whose content you want to put in a manual order."
 msgstr "Scegli i post type i cui contenuti vuoi disporre in un ordine manuale."
 
 #. translators: 1: new position of the item, 2: number of items.
-#: assets/js/reorder.js:134
+#: assets/js/reorder.js:145
 #, js-format
 msgid "Moved to position %1$d of %2$d."
 msgstr "Spostato in posizione %1$d di %2$d."
@@ -158,3 +158,15 @@ msgstr "Mostra i contenuti nell'ordine manuale impostato nella Pagina Ordina, al
 #: assets/js/query-loop.js:76
 msgid "The manual order is not available for this post type: the site shows this loop by date and the preview is empty. Pick an option in \"Order by\" to choose another order."
 msgstr "L'ordine manuale non è disponibile per questo post type: il sito mostra questo loop per data e l'anteprima è vuota. Scegli un'opzione in «Ordina per» per impostare un altro ordinamento."
+
+#: includes/save-order.php:190
+msgid "The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost."
+msgstr "L'ordine è cambiato dopo l'apertura di questa pagina. Ricarica la pagina per vedere l'ordine attuale; le modifiche fatte qui andranno perse."
+
+#: includes/save-order.php:211
+msgid "The order does not list every item. Reload the page and try again."
+msgstr "L'ordine non contiene tutti gli elementi. Ricarica la pagina e riprova."
+
+#: includes/save-order.php:297
+msgid "The order is being saved by someone else. Please try again in a moment."
+msgstr "L'ordine è in corso di salvataggio da parte di qualcun altro. Riprova fra un momento."

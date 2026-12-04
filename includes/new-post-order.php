@@ -66,11 +66,32 @@ function get_first_menu_order( string $post_type, int $post_id ): int {
  * @return bool True if the post is now first, false if nothing was written.
  */
 function place_post_first( \WP_Post $post ): bool {
-	global $wpdb;
-
 	if ( ! is_sortable_post_type( $post->post_type ) ) {
 		return false;
 	}
+
+	// Under the lock of the ordine manuale, so a save running meanwhile can't renumber the
+	// other posts between the read of the lowest menu_order and this write. A post is
+	// never left unplaced for the lock: past the wait it goes on without it.
+	$locked = lock_manual_order( $post->post_type );
+
+	try {
+		return write_first_menu_order( $post );
+	} finally {
+		if ( $locked ) {
+			unlock_manual_order( $post->post_type );
+		}
+	}
+}
+
+/**
+ * Writes the `menu_order` that puts a post first; place_post_first() holds the lock.
+ *
+ * @param \WP_Post $post Post to move; its `menu_order` is updated too.
+ * @return bool True if the post is now first, false if nothing was written.
+ */
+function write_first_menu_order( \WP_Post $post ): bool {
+	global $wpdb;
 
 	$first = get_first_menu_order( $post->post_type, $post->ID );
 

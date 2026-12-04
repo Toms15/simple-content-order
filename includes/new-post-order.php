@@ -35,7 +35,7 @@ function get_first_menu_order( string $post_type, int $post_id ): int {
 
 	$where = get_listed_posts_where( $post_type ) . $wpdb->prepare( ' AND ID <> %d', $post_id );
 
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Must see the stored values, not a cached copy; $where is prepared.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Must see the stored values, not a cached copy; $where is prepared by get_listed_posts_where().
 	$lowest = $wpdb->get_var( "SELECT MIN(menu_order) FROM {$wpdb->posts} WHERE {$where}" );
 
 	return null === $lowest ? 0 : (int) $lowest - 1;

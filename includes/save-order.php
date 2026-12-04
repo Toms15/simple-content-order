@@ -60,7 +60,7 @@ function get_current_menu_orders( string $post_type ): array {
 
 	$where = get_listed_posts_where( $post_type );
 
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Must see the stored values, not a cached copy; $where is prepared.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Must see the stored values, not a cached copy; $where is prepared by get_listed_posts_where().
 	$rows = $wpdb->get_results( "SELECT ID, menu_order FROM {$wpdb->posts} WHERE {$where}" );
 
 	$orders = array();

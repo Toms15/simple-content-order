@@ -130,7 +130,7 @@ function get_manual_order_posts( string $post_type ): array {
 	$where   = get_listed_posts_where( $post_type );
 
 	// WP_Query always selects every column, content included: ~1000 heavy posts could exhaust the memory.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Read-only list for one admin screen, rendered right away; $columns is a constant list, $where is prepared.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Read-only list for one admin screen, rendered right away; $columns is a constant list, $where is prepared by get_listed_posts_where().
 	$rows = $wpdb->get_results( "SELECT {$columns} FROM {$wpdb->posts} WHERE {$where} ORDER BY menu_order ASC, post_date DESC, ID DESC" );
 
 	return array_map(

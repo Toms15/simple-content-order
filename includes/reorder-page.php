@@ -126,22 +126,12 @@ const LIST_COLUMNS = array( 'ID', 'post_author', 'post_date', 'post_date_gmt', '
 function get_manual_order_posts( string $post_type ): array {
 	global $wpdb;
 
-	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
-	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
-	$columns      = implode( ', ', LIST_COLUMNS );
+	$columns = implode( ', ', LIST_COLUMNS );
+	$where   = get_listed_posts_where( $post_type );
 
 	// WP_Query always selects every column, content included: ~1000 heavy posts could exhaust the memory.
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $columns is a constant list; $placeholders only holds %s.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read-only list for one admin screen, rendered right away.
-	$rows = $wpdb->get_results(
-		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
-		$wpdb->prepare(
-			"SELECT {$columns} FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ({$placeholders}) ORDER BY menu_order ASC, post_date DESC, ID DESC",
-			$post_type,
-			...$statuses
-		)
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Read-only list for one admin screen, rendered right away; $columns is a constant list, $where is prepared.
+	$rows = $wpdb->get_results( "SELECT {$columns} FROM {$wpdb->posts} WHERE {$where} ORDER BY menu_order ASC, post_date DESC, ID DESC" );
 
 	return array_map(
 		static fn( object $row ): \WP_Post => new \WP_Post( sanitize_post( $row, 'raw' ) ),
@@ -168,6 +158,13 @@ function get_manual_order_posts( string $post_type ): array {
  *         from get_manual_order_posts(), and the state of the order.
  */
 function get_reorder_list( string $post_type ): array {
+	global $wpdb;
+
+	// With a replicated database, the primary: a lagging replica would show an old order, whose save is a conflict.
+	if ( method_exists( $wpdb, 'send_reads_to_masters' ) ) {
+		$wpdb->send_reads_to_masters();
+	}
+
 	$posts  = get_manual_order_posts( $post_type );
 	$orders = array();
 	foreach ( $posts as $post ) {

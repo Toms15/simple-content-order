@@ -439,6 +439,9 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Only servers that let a session hold several named locks get one: before MySQL 5.7, taking it would release another plugin's.
+	 *
+	 * Each server string comes with the version wpdb::db_version() makes of it, to show
+	 * the check doesn't rely on it: for MariaDB behind the `5.5.5-` prefix it is 5.5.5.
 	 */
 	public function test_named_locks_only_where_a_session_may_hold_several(): void {
 		foreach (
@@ -446,13 +449,61 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 				array( '8.0.36', '8.0.36', true ),
 				array( '5.7.44-log', '5.7.44', true ),
 				array( '5.6.51', '5.6.51', false ),
-				array( '5.5.62-0ubuntu', '5.5.62', false ),
-				array( '5.5.5-10.11.6-MariaDB-1:10.11.6+maria~ubu2204', '10.11.6', true ),
+				array( '5.5.62-0ubuntu0.14.04.1', '5.5.62', false ),
+				array( '5.5.5-10.11.6-MariaDB-1:10.11.6+maria~ubu2204', '5.5.5', true ),
+				array( '5.5.5-10.0.1-MariaDB', '5.5.5', false ),
+				array( '10.11.6-MariaDB-1:10.11.6+maria~ubu2204', '10.11.6', true ),
 				array( '10.0.1-MariaDB', '10.0.1', false ),
 				array( '10.0.2-MariaDB', '10.0.2', true ),
-			) as list( $server_info, $version, $expected )
+				array( '5.7.mysql_aurora.2.11.2', '5.7.', true ),
+				array( '8.0.mysql_aurora.3.04.0', '8.0.', true ),
+				array( '8.0.32-24', '8.0.32', true ),
+			) as list( $server_info, $db_version, $expected )
 		) {
-			$this->assertSame( $expected, supports_several_named_locks( $server_info, $version ), $server_info );
+			// What wpdb::db_version() returns for that server string.
+			$this->assertSame( $db_version, preg_replace( '/[^0-9.].*/', '', $server_info ), $server_info );
+			$this->assertSame( $expected, supports_several_named_locks( $server_info ), $server_info );
+		}
+	}
+
+	/**
+	 * With a replicated database, the page's read and the lock with the check under it go to the primary.
+	 */
+	public function test_reads_go_to_the_primary_of_a_replicated_database(): void {
+		global $wpdb;
+
+		$original = $wpdb;
+		// Stands in for HyperDB / LudicrousDB, which offer send_reads_to_masters().
+		$replicated = new class( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST ) extends \wpdb {
+			/**
+			 * Times send_reads_to_masters() was called.
+			 *
+			 * @var int
+			 */
+			public int $to_primary = 0;
+
+			/**
+			 * Sends the rest of the request's reads to the primary.
+			 */
+			public function send_reads_to_masters(): void {
+				++$this->to_primary;
+			}
+		};
+		$replicated->set_prefix( $original->prefix );
+
+		$wpdb = $replicated; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Swapped back right below.
+		try {
+			get_reorder_list( 'sco_test_flat' );
+			$this->assertSame( 1, $replicated->to_primary, 'Opening the page.' );
+
+			$locked = lock_manual_order( 'sco_test_flat', 0 );
+			$this->assertSame( 2, $replicated->to_primary, 'Taking the lock.' );
+			if ( $locked ) {
+				unlock_manual_order( 'sco_test_flat' );
+			}
+		} finally {
+			$wpdb = $original; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring.
+			$replicated->close();
 		}
 	}
 

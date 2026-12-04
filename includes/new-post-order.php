@@ -33,21 +33,10 @@ const UNCREATED_STATUSES = array( 'new', 'auto-draft' );
 function get_first_menu_order( string $post_type, int $post_id ): int {
 	global $wpdb;
 
-	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
-	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+	$where = get_listed_posts_where( $post_type ) . $wpdb->prepare( ' AND ID <> %d', $post_id );
 
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders only holds %s.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored values, not a cached copy.
-	$lowest = $wpdb->get_var(
-		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
-		$wpdb->prepare(
-			"SELECT MIN(menu_order) FROM {$wpdb->posts} WHERE post_type = %s AND ID <> %d AND post_status IN ({$placeholders})",
-			$post_type,
-			$post_id,
-			...$statuses
-		)
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Must see the stored values, not a cached copy; $where is prepared.
+	$lowest = $wpdb->get_var( "SELECT MIN(menu_order) FROM {$wpdb->posts} WHERE {$where}" );
 
 	return null === $lowest ? 0 : (int) $lowest - 1;
 }

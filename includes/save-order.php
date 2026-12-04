@@ -58,20 +58,10 @@ function get_save_order_nonce_action( string $post_type ): string {
 function get_current_menu_orders( string $post_type ): array {
 	global $wpdb;
 
-	$statuses     = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
-	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+	$where = get_listed_posts_where( $post_type );
 
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders only holds %s.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored values, not a cached copy.
-	$rows = $wpdb->get_results(
-		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One replacement per status, spread into the call.
-		$wpdb->prepare(
-			"SELECT ID, menu_order FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ({$placeholders})",
-			$post_type,
-			...$statuses
-		)
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Must see the stored values, not a cached copy; $where is prepared.
+	$rows = $wpdb->get_results( "SELECT ID, menu_order FROM {$wpdb->posts} WHERE {$where}" );
 
 	$orders = array();
 	foreach ( (array) $rows as $row ) {
@@ -127,16 +117,23 @@ function get_order_lock_name( string $post_type ): string {
  * releases any other the session holds, such as another plugin's taken around
  * a bulk import that creates posts. MariaDB allows several since 10.0.2.
  *
+ * The version is read from the server string alone: wpdb::db_version() keeps
+ * only its leading number, which for a MariaDB that reports itself as
+ * `5.5.5-10.11.6-MariaDB…` (through libmysqlclient, or some drop-ins) is the
+ * `5.5.5` of the replication prefix, not the real version.
+ *
  * @param string $server_info Server version string, as wpdb::db_server_info() gives it.
- * @param string $version     Server version number, as wpdb::db_version() gives it.
  * @return bool True if taking the lock of the ordine manuale leaves other named locks alone.
  */
-function supports_several_named_locks( string $server_info, string $version ): bool {
-	if ( str_contains( strtolower( $server_info ), 'mariadb' ) ) {
-		return version_compare( $version, '10.0.2', '>=' );
+function supports_several_named_locks( string $server_info ): bool {
+	$mariadb = str_contains( strtolower( $server_info ), 'mariadb' );
+	if ( $mariadb ) {
+		$server_info = (string) preg_replace( '/^5\.5\.5-/', '', $server_info );
 	}
+	// Aurora reports `5.7.mysql_aurora.…`: the dot left at the end would rank 5.7. below 5.7.
+	$version = rtrim( (string) preg_replace( '/[^0-9.].*/', '', $server_info ), '.' );
 
-	return version_compare( $version, '5.7', '>=' );
+	return version_compare( $version, $mariadb ? '10.0.2' : '5.7', '>=' );
 }
 
 /**
@@ -170,7 +167,7 @@ function lock_manual_order( string $post_type, int $timeout = ORDER_LOCK_TIMEOUT
 		$wpdb->send_reads_to_masters();
 	}
 
-	if ( ! supports_several_named_locks( (string) $wpdb->db_server_info(), (string) $wpdb->db_version() ) ) {
+	if ( ! supports_several_named_locks( (string) $wpdb->db_server_info() ) ) {
 		return null;
 	}
 

@@ -30,6 +30,35 @@ const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
 const EXCLUDED_STATUSES = array( 'trash', 'auto-draft' );
 
 /**
+ * Returns the post statuses the ordine manuale holds: every registered one but EXCLUDED_STATUSES.
+ *
+ * @return string[] Status slugs.
+ */
+function get_listed_statuses(): array {
+	return array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
+}
+
+/**
+ * Returns the SQL condition, on the posts table, that picks the posts of the ordine manuale of a post type.
+ *
+ * The one condition the Pagina Ordina list, the check at save time and the
+ * placing of new posts all read with: should they pick different sets, every
+ * save would be a conflict.
+ *
+ * @param string $post_type Post type slug.
+ * @return string Prepared condition, ready to put after WHERE.
+ */
+function get_listed_posts_where( string $post_type ): string {
+	global $wpdb;
+
+	$statuses     = get_listed_statuses();
+	$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %s, one per status, spread into the call.
+	return $wpdb->prepare( "post_type = %s AND post_status IN ({$placeholders})", $post_type, ...$statuses );
+}
+
+/**
  * Returns the slugs of the post types whose ordine manuale has been initialized.
  *
  * @return string[] Slugs, in the order they were initialized.
@@ -72,7 +101,7 @@ function is_initialized_post_type( string $post_type ): bool {
 function initialize_manual_order( string $post_type ): int|false {
 	global $wpdb;
 
-	$statuses = array_values( array_diff( get_post_stati(), EXCLUDED_STATUSES ) );
+	$statuses = get_listed_statuses();
 
 	$posts = get_posts(
 		array(

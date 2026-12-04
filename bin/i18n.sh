@@ -15,14 +15,18 @@
 #   bash bin/i18n.sh pot <file> Only write a fresh .pot to <file>, a path
 #                               relative to the plugin folder (used by the tests
 #                               to check the bundled .pot is up to date).
+#
+# Running it with no string changed leaves the language files as they were:
+# a .pot that differs only in its POT-Creation-Date is put back.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 slug="simple-content-order"
 dir="languages"
-# Folders whose PHP and JavaScript never ship or are not the plugin's own.
-exclude="artifacts,bin,build,docs,node_modules,playwright-report,test-results,tests,vendor"
+# What does not ship is not translated: the paths .distignore lists (comments
+# and blank lines dropped, leading slashes removed), as a comma-separated list.
+exclude="$(grep -vE '^[[:space:]]*(#|$)' .distignore | sed 's#^/##' | paste -sd, -)"
 
 wp() {
 	npx wp-env run cli --env-cwd="wp-content/plugins/$slug" wp "$@"
@@ -48,7 +52,20 @@ case "${1:-}" in
 		;;
 esac
 
-make_pot "$dir/$slug.pot"
+# Keep the bundled .pot when only its creation date would change, so that
+# update-po, make-mo and make-json below rewrite nothing either.
+pot="$dir/$slug.pot"
+previous="$(mktemp)"
+trap 'rm -f "$previous"' EXIT
+if [ -f "$pot" ]; then cp "$pot" "$previous"; fi
+make_pot "$pot"
+without_date() {
+	grep -v '^"POT-Creation-Date: ' "$1"
+}
+if [ -s "$previous" ] && diff -q <(without_date "$previous") <(without_date "$pot") >/dev/null; then
+	cp "$previous" "$pot"
+	echo "No string changed: $pot kept as it was."
+fi
 
 shopt -s nullglob
 po_files=( "$dir/$slug"-*.po )

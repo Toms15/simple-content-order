@@ -49,6 +49,7 @@ PHP code lives in the `SimpleContentOrder` namespace.
 - No external JavaScript dependencies and no build step: plain JavaScript and CSS shipped as written, using only libraries bundled with WordPress (`jquery`, `jquery-ui-sortable`, `wp-a11y`, `wp-i18n`…) declared as script dependencies.
 - No CDN or remote assets.
 - Enqueue assets only on the plugin's own screens, with the plugin version as the asset version.
+  - Exception: block editor extensions (e.g. the Query Loop toggle) load on `enqueue_block_editor_assets`, since the editor is where they apply, and only when they can apply (e.g. at least one post type ordinabile).
 - Accessibility: every interaction is keyboard-operable and announced with `wp.a11y.speak()` where the spec asks for it.
 
 ## Data

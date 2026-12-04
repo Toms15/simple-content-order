@@ -3,8 +3,9 @@
  * Applies the ordine manuale to the queries of the post types ordinabili.
  *
  * The ordine manuale is a default, not a rule (ADR-0001): it applies only to
- * queries that ask for no `orderby`. On those queries sticky posts stay where
- * the ordine manuale puts them (ADR-0002).
+ * queries that ask for no `orderby`, or that ask for it by name with
+ * `orderby=manual`. On those queries sticky posts stay where the ordine
+ * manuale puts them (ADR-0002).
  *
  * @package SimpleContentOrder
  */
@@ -26,6 +27,14 @@ const MANUAL_ORDER_ORDERBY = array(
 	'date'       => 'DESC',
 	'ID'         => 'DESC',
 );
+
+/**
+ * The `orderby` value that asks for the ordine manuale explicitly.
+ *
+ * Accepted by WP_Query, get_posts() and the REST API of the post types
+ * ordinabili; the Query Loop block toggle sets it.
+ */
+const MANUAL_ORDERBY = 'manual';
 
 /**
  * Priority of the `pre_get_posts` callback.
@@ -77,24 +86,35 @@ function get_query_post_types( \WP_Query $query ): array {
 /**
  * Tells whether a query follows the ordine manuale.
  *
- * It does when it asks for no `orderby` and every post type it fetches is
- * ordinabile. Searches (ordered by relevance), feeds (read by date) and
- * single-post queries keep their native order.
+ * It does when every post type it fetches is ordinabile and it either asks for
+ * `orderby=manual` or asks for no `orderby` at all. Without an `orderby`,
+ * searches (ordered by relevance) and feeds (read by date) keep their native
+ * order; asked for by name, the ordine manuale applies to them too.
+ * Single-post queries never change.
  *
  * Only `orderby` makes a sort explicit: a query that sets just `order` (e.g.
  * `?order=asc` on an archive) still follows the ordine manuale, and its
- * `order` is ignored. `get_posts()`, the REST API and the Query Loop block
- * send `orderby=date` by default, so they keep the date order.
+ * `order` is ignored, as it is with `orderby=manual`. `get_posts()`, the REST
+ * API and the Query Loop block send `orderby=date` by default, so they keep
+ * the date order unless they ask for `manual`.
  *
  * @param \WP_Query $query Query, parsed.
  * @return bool True if the ordine manuale applies.
  */
 function query_uses_manual_order( \WP_Query $query ): bool {
-	if ( ! empty( $query->get( 'orderby' ) ) ) {
+	$orderby  = $query->get( 'orderby' );
+	$asked    = MANUAL_ORDERBY === $orderby;
+	$implicit = empty( $orderby );
+
+	if ( ! $asked && ! $implicit ) {
 		return false;
 	}
 
-	if ( $query->is_search() || $query->is_feed() || $query->is_singular() ) {
+	if ( $query->is_singular() ) {
+		return false;
+	}
+
+	if ( $implicit && ( $query->is_search() || $query->is_feed() ) ) {
 		return false;
 	}
 
@@ -121,3 +141,36 @@ function apply_manual_order( \WP_Query $query ): void {
 	$query->set( 'ignore_sticky_posts', true );
 }
 add_action( 'pre_get_posts', __NAMESPACE__ . '\apply_manual_order', QUERY_ORDER_PRIORITY );
+
+/**
+ * Adds `manual` to the `orderby` values the REST API accepts for a post type ordinabile.
+ *
+ * Registered for each post type ordinabile by register_rest_orderby(); the
+ * other post types keep the native list, so `orderby=manual` gets the native
+ * error for an invalid value.
+ *
+ * @param array<string, mixed> $params Collection parameters of the posts endpoint.
+ * @return array<string, mixed> The parameters, `manual` added to the `orderby` values.
+ */
+function add_rest_orderby( array $params ): array {
+	if ( isset( $params['orderby']['enum'] ) && is_array( $params['orderby']['enum'] ) && ! in_array( MANUAL_ORDERBY, $params['orderby']['enum'], true ) ) {
+		$params['orderby']['enum'][] = MANUAL_ORDERBY;
+	}
+
+	return $params;
+}
+
+/**
+ * Makes the REST API of each post type ordinabile accept `orderby=manual`.
+ *
+ * Runs on `rest_api_init` before WordPress registers its routes, when the
+ * post types are registered and the routes read their parameters.
+ *
+ * @return void
+ */
+function register_rest_orderby(): void {
+	foreach ( get_sortable_post_types() as $post_type ) {
+		add_filter( "rest_{$post_type}_collection_params", __NAMESPACE__ . '\add_rest_orderby' );
+	}
+}
+add_action( 'rest_api_init', __NAMESPACE__ . '\register_rest_orderby', 1 );

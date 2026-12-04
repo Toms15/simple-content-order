@@ -148,33 +148,34 @@ class TranslationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * WordPress finds the JSON of the Pagina Ordina script and it translates
-	 * every string the .po takes from JavaScript.
+	 * WordPress finds the JSON of each plugin script and it translates every
+	 * string the .po takes from that script.
 	 */
 	public function test_script_translations_cover_the_javascript_strings(): void {
-		$po        = self::read_po( 'simple-content-order-it_IT.po' );
-		$js_string = array_filter(
-			$po->entries,
-			static function ( \Translation_Entry $entry ): bool {
-				foreach ( $entry->references as $reference ) {
-					if ( str_starts_with( $reference, 'assets/js/' ) ) {
-						return true;
-					}
+		$po      = self::read_po( 'simple-content-order-it_IT.po' );
+		$scripts = array();
+		foreach ( $po->entries as $key => $entry ) {
+			foreach ( $entry->references as $reference ) {
+				if ( str_starts_with( $reference, 'assets/js/' ) ) {
+					$scripts[ strtok( $reference, ':' ) ][ $key ] = $entry;
 				}
-				return false;
 			}
-		);
-		$this->assertNotEmpty( $js_string );
+		}
+		$this->assertArrayHasKey( 'assets/js/reorder.js', $scripts );
+		$this->assertArrayHasKey( 'assets/js/query-loop.js', $scripts );
 
 		$this->use_italian();
-		wp_register_script( 'simple-content-order-reorder', plugins_url( 'assets/js/reorder.js', \SimpleContentOrder\PLUGIN_FILE ), array(), \SimpleContentOrder\VERSION, true );
-		$json = load_script_textdomain( 'simple-content-order-reorder', self::DOMAIN, dirname( \SimpleContentOrder\PLUGIN_FILE ) . '/languages' );
-		wp_deregister_script( 'simple-content-order-reorder' );
+		foreach ( $scripts as $script => $entries ) {
+			$handle = 'simple-content-order-test-' . basename( $script, '.js' );
+			wp_register_script( $handle, plugins_url( $script, \SimpleContentOrder\PLUGIN_FILE ), array(), \SimpleContentOrder\VERSION, true );
+			$json = load_script_textdomain( $handle, self::DOMAIN, dirname( \SimpleContentOrder\PLUGIN_FILE ) . '/languages' );
+			wp_deregister_script( $handle );
 
-		$this->assertIsString( $json );
-		$messages = json_decode( $json, true )['locale_data']['messages'] ?? array();
-		foreach ( $js_string as $key => $entry ) {
-			$this->assertSame( $entry->translations, $messages[ $key ] ?? null, "“{$key}” is in the script translations." );
+			$this->assertIsString( $json, "{$script} has its JSON." );
+			$messages = json_decode( $json, true )['locale_data']['messages'] ?? array();
+			foreach ( $entries as $key => $entry ) {
+				$this->assertSame( $entry->translations, $messages[ $key ] ?? null, "“{$key}” is in the translations of {$script}." );
+			}
 		}
 	}
 

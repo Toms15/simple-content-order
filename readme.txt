@@ -22,7 +22,11 @@ Queries on a sortable post type that ask for no `orderby`: the admin list, archi
 
 = Why do get_posts(), the REST API and the Query Loop block still sort by date? =
 
-They send `orderby=date` by default, so they ask for the date order explicitly and get it. To show content in the manual order, use `new WP_Query` without `orderby`, pass `'orderby' => array( 'menu_order' => 'ASC', 'date' => 'DESC', 'ID' => 'DESC' )` (the same sequence as the Reorder screen), or let the Query Loop block inherit the query from the template.
+They send `orderby=date` by default, so they ask for the date order explicitly and get it. To show content in the manual order, ask for it with `orderby=manual`, or use `new WP_Query` without `orderby`, or let the Query Loop block inherit the query from the template.
+
+= How do I ask for the manual order explicitly? =
+
+Pass `'orderby' => 'manual'` to `new WP_Query` or `get_posts()`, or `?orderby=manual` to the REST API (`/wp/v2/<rest_base>`). It works on sortable post types only and uses the same sequence as the Reorder screen (`menu_order` first, then newest first, then highest ID first); `order` is ignored and sticky posts stay in their place. On a post type that is not sortable the query keeps the date order, and the REST API rejects the value. In the Query Loop block, switch on "Manual order" in the block settings: the toggle shows when the block does not inherit the query and its post type is sortable. It replaces the block's "Order by" setting: picking an option there switches it off. If you make the block inherit the query, or pick a post type that is not sortable, the block goes back to the date order. If the post type stops being sortable after the block was saved, the block is left as it is: on the front end it shows the date order until the post type is sortable again, and opening it in the editor does not change it, though its editor preview lists no posts and a warning in the block settings explains why (when no post type at all is sortable, the plugin adds nothing to the editor, so there is no warning). Pick an option in "Order by" to save it with another order.
 
 == Changelog ==
 

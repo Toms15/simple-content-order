@@ -20,8 +20,9 @@
 		"lint:php": "vendor/bin/phpcs",
 		"test:plugin-check": "node bin/plugin-check.mjs",
 		"test:php": "wp-env run cli --env-cwd=wp-content/plugins/simple-content-order vendor/bin/phpunit",
+		"test:php:multisite": "wp-env run cli --env-cwd=wp-content/plugins/simple-content-order env WP_MULTISITE=1 vendor/bin/phpunit --group multisite",
 		"test:e2e": "playwright test",
-		"test": "npm run lint:php && npm run env:start && npm run test:plugin-check && npm run test:php && npm run test:e2e"
+		"test": "npm run lint:php && npm run env:start && npm run test:plugin-check && npm run test:php && npm run test:php:multisite && npm run test:e2e"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",

@@ -36,6 +36,10 @@ At the top of the manual order of a sortable post type, whatever status they are
 
 If, after you opened the Reorder screen, someone else saved an order, or a post of that post type was created, trashed, deleted or restored, "Save order" saves nothing and asks you to reload the page. Your unsaved arrangement stays on screen until you reload, so you can note it and redo it on the current order. Edits that leave the order alone, such as a new title or another status, don't get in the way.
 
+= What happens to the order if I deactivate or delete the plugin? =
+
+Deactivating removes nothing: activate the plugin again and everything is as you left it. Deleting the plugin from the Plugins screen removes its settings (on a multisite network, from every site), and nothing else. The manual order stays in each post's `menu_order`, a WordPress field the plugin does not own, so the posts keep it; without the plugin, queries go back to sorting by date.
+
 == Changelog ==
 
 = 0.1.0 =

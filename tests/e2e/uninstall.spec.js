@@ -71,9 +71,25 @@ test.describe( 'Uninstall', () => {
 		expect( readMenuOrders( 'sco_book' ) ).toEqual( orders );
 
 		// Deleting the plugin removes its options and nothing else.
+		// One request must find the plugin and delete it: a repeat for a copy already gone
+		// also answers success, but without the plugin's name.
+		/** @type {string[]} */
+		const deleteRequests = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().includes( 'admin-ajax.php' ) && request.postData()?.includes( 'action=delete-plugin' ) ) {
+				deleteRequests.push( request.postData() ?? '' );
+			}
+		} );
+		const deleted = page.waitForResponse(
+			( response ) => response.url().includes( 'admin-ajax.php' ) && !! response.request().postData()?.includes( 'action=delete-plugin' )
+		);
 		page.once( 'dialog', ( dialog ) => dialog.accept() );
 		await row.locator( '.delete a' ).click();
-		await expect( page.locator( '.plugin-deleted-tr' ) ).toContainText( 'was successfully deleted' );
+		const body = await ( await deleted ).json();
+		expect( body.success ).toBe( true );
+		expect( body.data.pluginName ).toBe( 'Simple Content Order' );
+		await expect( page.locator( '.plugin-deleted-tr' ) ).toHaveText( 'Simple Content Order was successfully deleted.' );
+		expect( deleteRequests ).toHaveLength( 1 );
 		wpCli( [ 'cache', 'flush' ] );
 		expect( JSON.parse( wpCli( [ 'plugin', 'list', '--field=name', '--format=json' ] ) ) ).not.toContain( ZIP_INSTALL_DIR );
 

@@ -29,6 +29,7 @@ require_once __DIR__ . '/includes/save-order.php';
 require_once __DIR__ . '/includes/new-post-order.php';
 require_once __DIR__ . '/includes/query-order.php';
 require_once __DIR__ . '/includes/query-loop-block.php';
+require_once __DIR__ . '/includes/uninstall.php';
 
 /**
  * Registers the plugin translations, so bundled language files are found.

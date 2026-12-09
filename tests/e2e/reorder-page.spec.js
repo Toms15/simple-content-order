@@ -287,6 +287,21 @@ test.describe( 'Pagina Ordina', () => {
 			expect( timing.layout ).toBeLessThan( 200 );
 			expect( timing.scroll ).toBeLessThan( 200 );
 			await expect( rows.last() ).toBeInViewport();
+
+			// Compact rows: the second line holds small buttons, so 1000 rows stay a list one can scroll through.
+			const sizes = await rows.last().evaluate( ( row ) => ( {
+				row: row.getBoundingClientRect().height,
+				buttons: Array.from( row.querySelectorAll( '.simple-content-order-item-move button' ), ( button ) => {
+					const box = button.getBoundingClientRect();
+					return [ box.width, box.height ];
+				} ),
+			} ) );
+			expect( sizes.buttons ).toHaveLength( 4 );
+			for ( const [ width, height ] of sizes.buttons ) {
+				expect( width ).toBeLessThanOrEqual( 30 );
+				expect( height ).toBeLessThanOrEqual( 24 );
+			}
+			expect( sizes.row ).toBeLessThanOrEqual( 60 );
 		} );
 	} );
 } );

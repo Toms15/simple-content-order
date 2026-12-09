@@ -25,11 +25,12 @@ async function listedIds( page ) {
 }
 
 /**
- * Returns the "Move up" or "Move down" button of a post, found by its accessible name.
+ * Returns a move button of a post ("Move up", "Move down", "Move to the top" or
+ * "Move to the bottom"), found by its accessible name.
  *
- * @param {import('@playwright/test').Page} page
- * @param {string}                          title     Post title.
- * @param {'up'|'down'}                     direction
+ * @param {import('@playwright/test').Page}           page
+ * @param {string}                                    title     Post title.
+ * @param {'up'|'down'|'to the top'|'to the bottom'} direction
  */
 function moveButton( page, title, direction ) {
 	return page.getByRole( 'button', { name: `Move “${ title }” ${ direction }`, exact: true } );
@@ -66,7 +67,7 @@ function announcements( page ) {
 	return page.evaluate( () => /** @type {any} */ ( window ).scoSpoken );
 }
 
-test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
+test.describe( 'Pagina Ordina: the move buttons', () => {
 	/** @type {any} */
 	let sortable;
 	/** @type {any} */
@@ -156,9 +157,9 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 		await expect( rows.last().locator( '.simple-content-order-move-down' ) ).toBeDisabled();
 		await expect( page.locator( `${ ROWS }[data-id="${ lastId }"] .simple-content-order-move-down` ) ).toBeEnabled();
 
-		// Only the two ends stay disabled.
+		// Only the buttons at the two ends stay disabled.
 		const disabled = await page.locator( `${ ROWS } .simple-content-order-item-move button:disabled` ).count();
-		expect( disabled ).toBe( 2 );
+		expect( disabled ).toBe( 4 );
 	} );
 
 	test.describe( 'without the script', () => {
@@ -169,7 +170,7 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 			await page.goto( BOOKS_URL );
 			const buttons = page.locator( `${ ROWS } .simple-content-order-item-move button` );
 			const count = await buttons.count();
-			expect( count ).toBeGreaterThanOrEqual( books.length * 2 );
+			expect( count ).toBeGreaterThanOrEqual( books.length * 4 );
 			await expect( page.locator( `${ ROWS } .simple-content-order-item-move button:disabled` ) ).toHaveCount( count );
 		} );
 	} );
@@ -184,8 +185,10 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 			await expect( row.getByRole( 'button', { name: `Move “${ title }” down`, exact: true } ) ).toHaveCount( 1 );
 		}
 
-		// Tab from Charlie's Edit link reaches its "Move up", then its "Move down".
+		// Tab from Charlie's Edit link reaches its "Move to the top", then its "Move up".
 		await page.locator( `${ ROWS }[data-id="${ charlie }"] a.simple-content-order-item-edit` ).focus();
+		await page.keyboard.press( 'Tab' );
+		await expect( moveButton( page, TITLES[ 2 ], 'to the top' ) ).toBeFocused();
 		await page.keyboard.press( 'Tab' );
 		await expect( moveButton( page, TITLES[ 2 ], 'up' ) ).toBeFocused();
 
@@ -301,5 +304,216 @@ test.describe( 'Pagina Ordina: "Move up" and "Move down"', () => {
 		// After a reload the list shows the saved order.
 		await page.goto( BOOKS_URL );
 		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( expected );
+	} );
+
+	test( 'each row has two lines: title, Edit link, ID and status, then the buttons', async ( { page } ) => {
+		await page.goto( BOOKS_URL );
+		const row = page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"]` );
+		const details = row.locator( '> .simple-content-order-item-details' );
+		const actions = row.locator( '> .simple-content-order-item-move' );
+		await expect( details ).toHaveCount( 1 );
+		await expect( actions ).toHaveCount( 1 );
+
+		// The first line holds the title, its Edit link, the ID and the status.
+		for ( const part of [ '.simple-content-order-item-title', 'a.simple-content-order-item-edit', '.simple-content-order-item-id', '.simple-content-order-status' ] ) {
+			await expect( details.locator( part ) ).toHaveCount( 1 );
+		}
+		await expect( details.locator( '.simple-content-order-item-title' ) ).toHaveText( TITLES[ 1 ] );
+
+		// The parts of the first line sit side by side, the buttons below them.
+		const boxes = await details.locator( '> *' ).evaluateAll( ( parts ) => parts.map( ( part ) => part.getBoundingClientRect().toJSON() ) );
+		const top = Math.min( ...boxes.map( ( box ) => box.top ) );
+		const bottom = Math.max( ...boxes.map( ( box ) => box.bottom ) );
+		expect( bottom - top ).toBeLessThan( 30 );
+		const actionsBox = /** @type {{ y: number }} */ ( await actions.boundingBox() );
+		expect( actionsBox.y ).toBeGreaterThanOrEqual( bottom );
+	} );
+
+	test( 'the four buttons come in the order top, up, down, bottom, with only an icon and a tooltip', async ( { page } ) => {
+		await page.goto( BOOKS_URL );
+		const row = page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"]` );
+		const buttons = row.locator( '.simple-content-order-item-move button' );
+		await expect( buttons ).toHaveCount( 4 );
+		const classes = await buttons.evaluateAll( ( items ) =>
+			items.map( ( item ) => Array.from( item.classList ).find( ( name ) => name.startsWith( 'simple-content-order-move-' ) ) )
+		);
+		expect( classes ).toEqual( [
+			'simple-content-order-move-top',
+			'simple-content-order-move-up',
+			'simple-content-order-move-down',
+			'simple-content-order-move-bottom',
+		] );
+
+		const title = TITLES[ 1 ];
+		const names = [ `Move “${ title }” to the top`, `Move “${ title }” up`, `Move “${ title }” down`, `Move “${ title }” to the bottom` ];
+		for ( const [ index, name ] of names.entries() ) {
+			const button = buttons.nth( index );
+			// Named after the post, the same text as the tooltip.
+			await expect( button ).toHaveAccessibleName( name );
+			await expect( button ).toHaveAttribute( 'title', name );
+			// Only the icon shows: the name is screen-reader text, clipped to a pixel.
+			await expect( button.locator( '.dashicons' ) ).toBeVisible();
+			const shown = await button.evaluate( ( item ) =>
+				Array.from( item.childNodes ).filter( ( node ) => {
+					if ( node.nodeType === Node.TEXT_NODE ) {
+						return ( node.textContent ?? '' ).trim() !== '';
+					}
+					const box = /** @type {HTMLElement} */ ( node ).getBoundingClientRect();
+					return ! /** @type {HTMLElement} */ ( node ).classList.contains( 'dashicons' ) && box.width > 1 && box.height > 1;
+				} ).length
+			);
+			expect( shown ).toBe( 0 );
+		}
+	} );
+
+	test( '"Move to the top" and "Move to the bottom" are disabled only at the ends, and keep it so after any move', async ( { page } ) => {
+		const [ alpha, bravo ] = books;
+		await page.goto( BOOKS_URL );
+		const rows = page.locator( ROWS );
+		const count = await rows.count();
+
+		/**
+		 * Reads which buttons are disabled, row by row: [ top, up, down, bottom ].
+		 *
+		 * @return {Promise<boolean[][]>}
+		 */
+		const states = () =>
+			rows.evaluateAll( ( items ) =>
+				items.map( ( item ) =>
+					[ 'top', 'up', 'down', 'bottom' ].map(
+						( which ) => /** @type {HTMLButtonElement} */ ( item.querySelector( `.simple-content-order-move-${ which }` ) ).disabled
+					)
+				)
+			);
+		/**
+		 * Checks that the first row can only go down, the last only up, every other both ways.
+		 */
+		const expectEnds = async () => {
+			const current = await states();
+			expect( current[ 0 ] ).toEqual( [ true, true, false, false ] );
+			expect( current[ count - 1 ] ).toEqual( [ false, false, true, true ] );
+			expect( current.slice( 1, -1 ).every( ( row ) => row.every( ( disabled ) => ! disabled ) ) ).toBe( true );
+		};
+		await expectEnds();
+
+		// To the bottom and back to the top, with the buttons.
+		await moveButton( page, TITLES[ 0 ], 'to the bottom' ).click();
+		await expect( rows.last() ).toHaveAttribute( 'data-id', String( alpha ) );
+		await expectEnds();
+		await moveButton( page, TITLES[ 0 ], 'to the top' ).click();
+		await expect( rows.first() ).toHaveAttribute( 'data-id', String( alpha ) );
+		await expectEnds();
+
+		// With the arrows.
+		await moveButton( page, TITLES[ 1 ], 'up' ).click();
+		await expect( rows.first() ).toHaveAttribute( 'data-id', String( bravo ) );
+		await expectEnds();
+
+		// With drag and drop.
+		await drag( page, rows.first(), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'after' );
+		await expect( rows.first() ).toHaveAttribute( 'data-id', String( alpha ) );
+		await expectEnds();
+	} );
+
+	test( '"Move to the top" and "Move to the bottom" go through "Save order" and the unsaved changes warning', async ( { page } ) => {
+		const [ alpha, bravo, charlie, delta ] = books;
+		/** @type {string[]} */
+		const requests = [];
+		page.on( 'request', ( request ) => {
+			if ( request.url().includes( 'admin-ajax.php' ) && ( request.postData() ?? '' ).includes( SAVE_ACTION ) ) {
+				requests.push( request.url() );
+			}
+		} );
+		/** @type {string[]} */
+		const dialogs = [];
+		page.on( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.dismiss();
+		} );
+
+		await page.goto( BOOKS_URL );
+		const save = page.getByRole( 'button', { name: 'Save order' } );
+		await expect( save ).toBeDisabled();
+
+		// To the bottom: only the list changes.
+		await moveButton( page, TITLES[ 0 ], 'to the bottom' ).click();
+		expect( ( await listedIds( page ) ).at( -1 ) ).toBe( alpha );
+		await expect( save ).toBeEnabled();
+		expect( requests ).toHaveLength( 0 );
+		expect( readMenuOrders( 'sco_book' )[ alpha ] ).toBe( -400 );
+
+		// Leaving asks first.
+		await page.locator( `${ ROWS }[data-id="${ bravo }"] a.simple-content-order-item-edit` ).click();
+		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
+		await expect( page ).toHaveURL( /page=simple-content-order-reorder-sco_book/ );
+
+		// Back to the top: nothing left to save.
+		await moveButton( page, TITLES[ 0 ], 'to the top' ).click();
+		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( books );
+		await expect( save ).toBeDisabled();
+
+		// Delta to the top, saved with "Save order".
+		await moveButton( page, TITLES[ 3 ], 'to the top' ).click();
+		const expected = [ delta, alpha, bravo, charlie ];
+		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( expected );
+		await save.click();
+		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		expect( requests ).toHaveLength( 1 );
+		const stored = readMenuOrders( 'sco_book' );
+		expect( expected.map( ( id ) => stored[ id ] ) ).toEqual( [ 0, 1, 2, 3 ] );
+
+		await page.goto( BOOKS_URL );
+		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( expected );
+		expect( dialogs ).toEqual( [ 'beforeunload' ] );
+	} );
+
+	test( '"Move to the top" and "Move to the bottom" announce the new position and keep the focus on the row', async ( { page } ) => {
+		const [ alpha ] = books;
+		await page.goto( BOOKS_URL );
+		await recordAnnouncements( page );
+		const count = await page.locator( ROWS ).count();
+
+		// Charlie to the top, from the keyboard: the focus goes to its "Move down".
+		await moveButton( page, TITLES[ 2 ], 'to the top' ).focus();
+		await page.keyboard.press( 'Enter' );
+		expect( ( await listedIds( page ) )[ 0 ] ).toBe( books[ 2 ] );
+		await expect( moveButton( page, TITLES[ 2 ], 'down' ) ).toBeFocused();
+		expect( await announcements( page ) ).toEqual( [ `Moved to position 1 of ${ count }.` ] );
+
+		// Alpha to the bottom: the focus goes to its "Move up", in view at the end of the list.
+		await moveButton( page, TITLES[ 0 ], 'to the bottom' ).focus();
+		await page.keyboard.press( 'Space' );
+		expect( ( await listedIds( page ) ).at( -1 ) ).toBe( alpha );
+		const alphaUp = moveButton( page, TITLES[ 0 ], 'up' );
+		await expect( alphaUp ).toBeFocused();
+		await expect( alphaUp ).toBeInViewport();
+		expect( ( await announcements( page ) ).at( -1 ) ).toBe( `Moved to position ${ count } of ${ count }.` );
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( `Moved to position ${ count } of ${ count }.` );
+
+		// Then up with the arrow, the focus still on the same row.
+		await page.keyboard.press( 'Enter' );
+		await expect( alphaUp ).toBeFocused();
+		expect( ( await announcements( page ) ).at( -1 ) ).toBe( `Moved to position ${ count - 1 } of ${ count }.` );
+	} );
+
+	test( 'the whole row can be dragged, but not by its link or buttons', async ( { page } ) => {
+		const [ alpha, bravo, charlie ] = books;
+		await page.goto( BOOKS_URL );
+		const row = ( /** @type {number} */ id ) => page.locator( `${ ROWS }[data-id="${ id }"]` );
+
+		// By the ID, on the first line.
+		await drag( page, row( alpha ), row( bravo ), 'after', { handle: '.simple-content-order-item-id' } );
+		expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ bravo, alpha, charlie ] );
+
+		// By the empty space of the second line, next to the buttons.
+		await drag( page, row( charlie ), row( bravo ), 'before', { handle: '.simple-content-order-item-move', x: 'end' } );
+		expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ charlie, bravo, alpha ] );
+
+		// Not by a button nor by the Edit link.
+		for ( const handle of [ '.simple-content-order-move-down', 'a.simple-content-order-item-edit' ] ) {
+			await drag( page, row( charlie ), row( alpha ), 'after', { handle } );
+			await expect( page.locator( '.simple-content-order-placeholder' ) ).toHaveCount( 0 );
+			expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ charlie, bravo, alpha ] );
+		}
 	} );
 } );

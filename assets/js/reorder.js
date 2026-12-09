@@ -1,9 +1,10 @@
 /**
- * Pagina Ordina: reorders the rows with drag and drop or with the "Move up" /
- * "Move down" buttons, and saves the ordine manuale with "Save order".
+ * Pagina Ordina: reorders the rows with drag and drop or with the move buttons
+ * ("Move to the top", "Move up", "Move down", "Move to the bottom"), and saves
+ * the ordine manuale with "Save order".
  *
  * Nothing is sent until "Save order" is clicked. Every way of moving a row
- * (drag and drop, the arrow buttons) changes the list in place and then
+ * (drag and drop, the move buttons) changes the list in place and then
  * calls orderChanged(): the list itself is the order being edited, compared
  * with the last saved one to tell whether there are unsaved changes.
  *
@@ -28,6 +29,9 @@
 	const notice = /** @type {HTMLElement} */ ( document.getElementById( 'simple-content-order-notice' ) );
 	const spinner = saveButton.parentElement?.querySelector( '.spinner' );
 
+	/** Selector of the move buttons of a row. */
+	const MOVE_BUTTONS = '.simple-content-order-move-top, .simple-content-order-move-up, .simple-content-order-move-down, .simple-content-order-move-bottom';
+
 	const state = {
 		/** IDs in the order last saved (or loaded), first to last. */
 		saved: readOrder(),
@@ -35,7 +39,7 @@
 		saving: false,
 		/** Whether the server refused a save because the order changed since the page was opened. */
 		conflict: false,
-		/** @type {HTMLButtonElement[]} Arrow buttons disabled at the ends of the list. */
+		/** @type {HTMLButtonElement[]} Move buttons disabled at the ends of the list. */
 		edgeButtons: [],
 	};
 
@@ -88,7 +92,8 @@
 	}
 
 	/**
-	 * Disables "Move up" on the first row and "Move down" on the last one.
+	 * Disables "Move to the top" and "Move up" on the first row, "Move down"
+	 * and "Move to the bottom" on the last one.
 	 *
 	 * Only the buttons at the ends change: the ones disabled last time are
 	 * enabled again, then the current ends are disabled. A move, by button or
@@ -97,9 +102,9 @@
 	function updateMoveButtons() {
 		state.edgeButtons.forEach( ( button ) => ( button.disabled = false ) );
 		state.edgeButtons = [
-			list.firstElementChild?.querySelector( '.simple-content-order-move-up' ),
-			list.lastElementChild?.querySelector( '.simple-content-order-move-down' ),
-		].filter( ( button ) => !! button ).map( ( button ) => /** @type {HTMLButtonElement} */ ( button ) );
+			...( list.firstElementChild?.querySelectorAll( '.simple-content-order-move-top, .simple-content-order-move-up' ) ?? [] ),
+			...( list.lastElementChild?.querySelectorAll( '.simple-content-order-move-down, .simple-content-order-move-bottom' ) ?? [] ),
+		].map( ( button ) => /** @type {HTMLButtonElement} */ ( button ) );
 		state.edgeButtons.forEach( ( button ) => ( button.disabled = true ) );
 	}
 
@@ -116,26 +121,43 @@
 	}
 
 	/**
-	 * Moves a row one place up or down, keeps the focus on its arrow buttons and
-	 * announces its new position.
+	 * Moves a row with one of its move buttons, keeps the focus on the row's
+	 * buttons and announces its new position.
 	 *
-	 * @param {HTMLButtonElement} button The "Move up" or "Move down" button pressed.
+	 * "Move up" and "Move down" move it one place, "Move to the top" and "Move
+	 * to the bottom" to an end of the list. The focus stays on the button
+	 * pressed, unless the row reached an end of the list and the button is
+	 * now disabled: then it goes to the row's way back, "Move down" at the
+	 * top and "Move up" at the bottom.
+	 *
+	 * @param {HTMLButtonElement} button The move button pressed.
 	 */
 	function moveRow( button ) {
 		const row = /** @type {HTMLElement} */ ( button.closest( '.simple-content-order-item' ) );
 		const up = button.classList.contains( 'simple-content-order-move-up' );
-		const neighbour = up ? row.previousElementSibling : row.nextElementSibling;
-		if ( ! neighbour ) {
-			return;
-		}
+		const down = button.classList.contains( 'simple-content-order-move-down' );
+		const toTop = button.classList.contains( 'simple-content-order-move-top' );
 
-		// The neighbour moves across, not the row: moving the row would take the focus off its button.
-		list.insertBefore( neighbour, up ? row.nextElementSibling : row );
+		if ( up || down ) {
+			const neighbour = up ? row.previousElementSibling : row.nextElementSibling;
+			if ( ! neighbour ) {
+				return;
+			}
+			// The neighbour moves across, not the row: moving the row would take the focus off its button.
+			list.insertBefore( neighbour, up ? row.nextElementSibling : row );
+		} else {
+			if ( row === ( toTop ? list.firstElementChild : list.lastElementChild ) ) {
+				return;
+			}
+			// The row itself moves: the focus is set again below.
+			list.insertBefore( row, toTop ? list.firstElementChild : null );
+		}
 		orderChanged();
 
-		// At an end of the list the pressed button is now disabled: the row's other one takes the focus.
+		// At an end of the list the pressed button is now disabled: the row's way back takes the focus.
+		const towardsTop = up || toTop;
 		const target = button.disabled
-			? row.querySelector( up ? '.simple-content-order-move-down' : '.simple-content-order-move-up' )
+			? row.querySelector( towardsTop ? '.simple-content-order-move-down' : '.simple-content-order-move-up' )
 			: button;
 		/** @type {HTMLButtonElement|null} */ ( target )?.focus();
 
@@ -233,16 +255,16 @@
 
 	saveButton.addEventListener( 'click', save );
 
-	// One listener for the arrow buttons of every row.
+	// One listener for the move buttons of every row.
 	list.addEventListener( 'click', ( event ) => {
-		const button = /** @type {HTMLElement} */ ( event.target ).closest( '.simple-content-order-move-up, .simple-content-order-move-down' );
+		const button = /** @type {HTMLElement} */ ( event.target ).closest( MOVE_BUTTONS );
 		if ( button && ! /** @type {HTMLButtonElement} */ ( button ).disabled ) {
 			moveRow( /** @type {HTMLButtonElement} */ ( button ) );
 		}
 	} );
 
-	// The page renders the arrow buttons disabled, so they are never active before this script runs.
-	list.querySelectorAll( '.simple-content-order-move-up, .simple-content-order-move-down' ).forEach( ( button ) => {
+	// The page renders the move buttons disabled, so they are never active before this script runs.
+	list.querySelectorAll( MOVE_BUTTONS ).forEach( ( button ) => {
 		/** @type {HTMLButtonElement} */ ( button ).disabled = false;
 	} );
 	updateMoveButtons();

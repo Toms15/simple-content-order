@@ -10,11 +10,8 @@
 }
 
 .simple-content-order-item {
-	display: flex;
-	align-items: center;
-	gap: 12px;
 	margin: 0;
-	padding: 8px 12px;
+	padding: 6px 12px 4px;
 	border-bottom: 1px solid #f0f0f1;
 }
 
@@ -22,8 +19,16 @@
 	border-bottom: 0;
 }
 
+/* First line: the title with its Edit link, then the ID and the status. */
+
+.simple-content-order-item-details {
+	display: flex;
+	align-items: center;
+	gap: 4px 12px;
+}
+
 .simple-content-order-item-title {
-	flex: 1 1 auto;
+	flex: 0 1 auto;
 	min-width: 0;
 	font-weight: 600;
 	overflow-wrap: anywhere;
@@ -62,6 +67,7 @@
 
 .simple-content-order-item-id {
 	flex: none;
+	margin-left: auto;
 	color: #646970;
 	font-variant-numeric: tabular-nums;
 }
@@ -70,20 +76,44 @@
 	flex: none;
 }
 
-/* "Move up" and "Move down": one place at a time, from the keyboard too. */
+/*
+ * Second line: the move buttons, small, so that with ~1000 rows the list
+ * stays short enough to scroll through.
+ */
 
 .simple-content-order-item-move {
 	display: flex;
-	flex: none;
-	gap: 4px;
+	gap: 2px;
+	margin-top: 2px;
 }
 
 .simple-content-order-item-move .button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 32px;
-	padding: 0 4px;
+	min-width: 26px;
+	min-height: 22px;
+	height: 22px;
+	padding: 0 2px;
+	line-height: 1;
+}
+
+/* Over the core `.wp-core-ui .button .dashicons`, sized for a 38px button. */
+.simple-content-order-item-move .button .dashicons {
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 1;
+}
+
+/* "Move to the top" and "Move to the bottom": an arrow against a bar. */
+
+.simple-content-order-move-top .dashicons {
+	transform: rotate(-90deg);
+}
+
+.simple-content-order-move-bottom .dashicons {
+	transform: rotate(90deg);
 }
 
 .simple-content-order-list.ui-sortable .simple-content-order-item-move .button {

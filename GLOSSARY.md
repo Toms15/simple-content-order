@@ -23,3 +23,7 @@ _Avoid_: Gap, disabilitazione, sospensione
 **Impostazioni di ordinamento**:
 La schermata in Strumenti in cui l'amministratore sceglie quali post type sono ordinabili.
 _Avoid_: Opzioni, pagina settings
+
+**Ripristino dell'ordine manuale**:
+Il riportare, dalla Pagina Ordina, l'ordine manuale di un post type ordinabile alla sequenza per data di pubblicazione (dal più recente), la stessa della prima abilitazione. Il post type resta ordinabile e il ripristino vale solo una volta salvato, come ogni altra modifica dell'ordine manuale.
+_Avoid_: Reset, ordine custom, reinizializzazione

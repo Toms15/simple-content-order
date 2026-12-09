@@ -7,6 +7,7 @@ const { drag } = require( './utils/drag' );
 
 const OPTION = 'simple_content_order_post_types';
 const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const PAUSES_OPTION = 'simple_content_order_paused_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
 const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
@@ -47,15 +48,21 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 	let sortable;
 	/** @type {any} */
 	let initialized;
+	/** @type {any} */
+	let pauses;
 	/** @type {Record<string, number>} */
 	let menuOrders;
 
 	test.beforeAll( () => {
 		sortable = readOption( OPTION );
 		initialized = readOption( INITIALIZED_OPTION );
+		pauses = readOption( PAUSES_OPTION );
 	} );
 
 	test.beforeEach( () => {
+		// Restoring the options after each test takes the post types out and starts a pausa
+		// dell'ordinamento: dropped, so the Books created as fixtures meanwhile are not moved first.
+		restoreOption( PAUSES_OPTION, null );
 		restoreOption( INITIALIZED_OPTION, SORTABLE );
 		restoreOption( OPTION, SORTABLE );
 		// Saving renumbers every Book of the site, not only the ones the test creates.
@@ -66,6 +73,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 		restoreMenuOrders( menuOrders );
 		restoreOption( OPTION, sortable );
 		restoreOption( INITIALIZED_OPTION, initialized );
+		restoreOption( PAUSES_OPTION, pauses );
 	} );
 
 	test.describe( 'with a few posts', () => {

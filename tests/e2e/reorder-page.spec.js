@@ -6,6 +6,7 @@ const { createPost, deletePosts } = require( './utils/posts' );
 
 const OPTION = 'simple_content_order_post_types';
 const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const PAUSES_OPTION = 'simple_content_order_paused_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
 const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
@@ -17,6 +18,9 @@ const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-ord
  * @param {string[]} postTypes
  */
 function setSortable( postTypes ) {
+	// Restoring the options after each test takes the post types out and starts a pausa
+	// dell'ordinamento: dropped, so the Books created as fixtures meanwhile are not moved first.
+	restoreOption( PAUSES_OPTION, null );
 	restoreOption( INITIALIZED_OPTION, SORTABLE );
 	restoreOption( OPTION, postTypes );
 }
@@ -68,10 +72,13 @@ test.describe( 'Pagina Ordina', () => {
 	let sortable;
 	/** @type {any} */
 	let initialized;
+	/** @type {any} */
+	let pauses;
 
 	test.beforeAll( () => {
 		sortable = readOption( OPTION );
 		initialized = readOption( INITIALIZED_OPTION );
+		pauses = readOption( PAUSES_OPTION );
 	} );
 
 	test.beforeEach( () => {
@@ -81,6 +88,7 @@ test.describe( 'Pagina Ordina', () => {
 	test.afterEach( () => {
 		restoreOption( OPTION, sortable );
 		restoreOption( INITIALIZED_OPTION, initialized );
+		restoreOption( PAUSES_OPTION, pauses );
 	} );
 
 	test( 'adds "Reorder" right after "All items" in the post type menu', async ( { page } ) => {
@@ -293,6 +301,8 @@ test.describe( 'Pagina Ordina for other roles', () => {
 	let sortable;
 	/** @type {any} */
 	let initialized;
+	/** @type {any} */
+	let pauses;
 
 	/**
 	 * Deletes the test users, if a previous interrupted run left them behind.
@@ -310,6 +320,7 @@ test.describe( 'Pagina Ordina for other roles', () => {
 	test.beforeAll( () => {
 		sortable = readOption( OPTION );
 		initialized = readOption( INITIALIZED_OPTION );
+		pauses = readOption( PAUSES_OPTION );
 		setSortable( SORTABLE );
 		deleteUsers();
 		for ( const [ role, [ user, password ] ] of Object.entries( USERS ) ) {
@@ -321,6 +332,7 @@ test.describe( 'Pagina Ordina for other roles', () => {
 		deleteUsers();
 		restoreOption( OPTION, sortable );
 		restoreOption( INITIALIZED_OPTION, initialized );
+		restoreOption( PAUSES_OPTION, pauses );
 	} );
 
 	test.use( { storageState: { cookies: [], origins: [] } } );

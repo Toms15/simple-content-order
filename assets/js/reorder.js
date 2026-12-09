@@ -109,6 +109,28 @@
 	}
 
 	/**
+	 * Gives every row its real height as the size it keeps out of view, then
+	 * lets the rows out of view skip layout and paint (see reorder.css).
+	 *
+	 * jQuery UI sortable works out where a dragged row lands from the rows'
+	 * positions: rows out of view sized by a guess would put them off, more so
+	 * with long titles. All the heights are read first, then all written, so
+	 * the list is laid out only once.
+	 */
+	function measureRows() {
+		list.classList.remove( 'simple-content-order-list-measured' );
+		const rows = /** @type {HTMLElement[]} */ ( Array.from( list.children ) );
+		const heights = rows.map( ( row ) => {
+			const style = window.getComputedStyle( row );
+			const frame = [ style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth ]
+				.reduce( ( sum, value ) => sum + parseFloat( value ), 0 );
+			return row.getBoundingClientRect().height - frame;
+		} );
+		rows.forEach( ( row, index ) => row.style.setProperty( 'contain-intrinsic-block-size', `auto ${ heights[ index ] }px` ) );
+		list.classList.add( 'simple-content-order-list-measured' );
+	}
+
+	/**
 	 * Call after any row is moved.
 	 */
 	function orderChanged() {
@@ -268,6 +290,24 @@
 		/** @type {HTMLButtonElement} */ ( button ).disabled = false;
 	} );
 	updateMoveButtons();
+
+	measureRows();
+	// A new width of the list (window resized, admin menu folded) wraps the titles differently:
+	// measure again once it settles, unless a row is being dragged.
+	let measuredWidth = list.clientWidth;
+	let resizeTimer = 0;
+	new window.ResizeObserver( () => {
+		if ( list.clientWidth === measuredWidth ) {
+			return;
+		}
+		window.clearTimeout( resizeTimer );
+		resizeTimer = window.setTimeout( () => {
+			if ( ! list.querySelector( '.ui-sortable-helper' ) ) {
+				measuredWidth = list.clientWidth;
+				measureRows();
+			}
+		}, 200 );
+	} ).observe( list );
 
 	window.addEventListener( 'beforeunload', ( event ) => {
 		if ( state.saving || hasUnsavedChanges() ) {

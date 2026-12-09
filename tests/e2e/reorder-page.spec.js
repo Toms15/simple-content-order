@@ -229,6 +229,8 @@ test.describe( 'Pagina Ordina', () => {
 
 	test.describe( 'with ~1000 posts', () => {
 		const COUNT = 1000;
+		// One of them, well below the first screen, has a title that wraps over several lines.
+		const LONG = 600;
 		/** @type {number[]} */
 		let ids = [];
 
@@ -236,7 +238,7 @@ test.describe( 'Pagina Ordina', () => {
 			ids = JSON.parse(
 				wpCli( [
 					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk book ' . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
+					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => ( ${ LONG } === $i ? str_repeat( 'A book with a title long enough to wrap ', 12 ) : 'Bulk book ' ) . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
 				] )
 			);
 		} );
@@ -303,6 +305,62 @@ test.describe( 'Pagina Ordina', () => {
 			}
 			expect( sizes.row ).toBeLessThanOrEqual( 60 );
 		} );
+
+		for ( const [ label, loaded, width ] of /** @type {[string, number, number][]} */ ( [
+			[ '1280px wide', 1280, 1280 ],
+			[ '600px wide', 600, 600 ],
+			[ 'loaded 1280px wide, then 600px', 1280, 600 ],
+		] ) ) {
+			test( `rows out of view keep their real height, a long title included, ${ label }`, async ( { page } ) => {
+				test.setTimeout( 120_000 );
+				await page.setViewportSize( { width: loaded, height: 800 } );
+				await page.goto( BOOKS_URL );
+				const list = page.locator( '#simple-content-order-list' );
+				// The script lets every row be laid out once before the ones out of view are skipped.
+				await expect( list ).toHaveClass( /simple-content-order-list-measured/ );
+				const longRow = page.locator( `#simple-content-order-item-${ ids[ LONG ] }` );
+				if ( width !== loaded ) {
+					// The narrower list wraps the long title over more lines: the row out of view grows once measured again.
+					const height = await longRow.evaluate( ( row ) => row.getBoundingClientRect().height );
+					await page.setViewportSize( { width, height: 800 } );
+					await expect.poll( () => longRow.evaluate( ( row ) => row.getBoundingClientRect().height ) ).toBeGreaterThan( height );
+				}
+
+				/**
+				 * Reads where a row sits in the list and how tall it is.
+				 *
+				 * @param {number} id Post ID.
+				 */
+				const place = ( id ) =>
+					page.locator( `#simple-content-order-item-${ id }` ).evaluate( ( row ) => {
+						const listTop = /** @type {HTMLElement} */ ( row.parentElement ).getBoundingClientRect().top;
+						const box = row.getBoundingClientRect();
+						return { top: box.top - listTop, height: box.height };
+					} );
+
+				// Out of view: the sizes the sortable list works with while dragging.
+				const long = ids[ LONG ];
+				const after = ids[ LONG + 1 ];
+				const last = ids[ COUNT - 1 ];
+				const before = { long: await place( long ), after: await place( after ), last: await place( last ) };
+
+				// In view, laid out for real.
+				await page.locator( `#simple-content-order-item-${ long }` ).scrollIntoViewIfNeeded();
+				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+				const shown = await place( long );
+				const shownAfter = await place( after );
+				await page.locator( `#simple-content-order-item-${ last }` ).scrollIntoViewIfNeeded();
+				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+				const shownLast = await place( last );
+
+				// The long title wraps, so its row is taller than the others.
+				expect( shown.height ).toBeGreaterThan( shownAfter.height + 10 );
+				// Nothing moves once in view: where a row is dropped is where it shows.
+				expect( before.long ).toEqual( shown );
+				expect( before.after ).toEqual( shownAfter );
+				expect( before.last ).toEqual( shownLast );
+			} );
+		}
 	} );
 } );
 

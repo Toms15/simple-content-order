@@ -516,4 +516,20 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 			expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ charlie, bravo, alpha ] );
 		}
 	} );
+
+	test( 'on small screens the buttons are big enough to tap', async ( { page } ) => {
+		await page.setViewportSize( { width: 600, height: 800 } );
+		await page.goto( BOOKS_URL );
+		const sizes = await page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"] .simple-content-order-item-move button` ).evaluateAll( ( buttons ) =>
+			buttons.map( ( button ) => {
+				const box = button.getBoundingClientRect();
+				return [ box.width, box.height ];
+			} )
+		);
+		expect( sizes ).toHaveLength( 4 );
+		for ( const [ w, h ] of sizes ) {
+			expect( w ).toBeGreaterThanOrEqual( 32 );
+			expect( h ).toBeGreaterThanOrEqual( 32 );
+		}
+	} );
 } );

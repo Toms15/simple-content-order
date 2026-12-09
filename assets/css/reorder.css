@@ -13,6 +13,9 @@
 	margin: 0;
 	padding: 6px 12px 4px;
 	border-bottom: 1px solid #f0f0f1;
+	/* With ~1000 rows, only the ones in view are laid out and painted in full. */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 54px;
 }
 
 .simple-content-order-item:last-child {

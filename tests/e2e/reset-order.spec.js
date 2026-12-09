@@ -232,10 +232,9 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 			)
 		);
 		const count = states.length;
-		if ( count > 1 ) {
-			expect( states[ 0 ] ).toEqual( [ true, true, false, false ] );
-			expect( states[ count - 1 ] ).toEqual( [ false, false, true, true ] );
-		}
+		expect( count ).toBeGreaterThan( 1 );
+		expect( states[ 0 ] ).toEqual( [ true, true, false, false ] );
+		expect( states[ count - 1 ] ).toEqual( [ false, false, true, true ] );
 		expect( states.slice( 1, -1 ).every( ( row ) => row.every( ( disabled ) => ! disabled ) ) ).toBe( true );
 
 		// Unsaved: leaving asks first, and staying keeps the reset order.

@@ -520,8 +520,24 @@ class ReorderPageTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, substr_count( $html, 'class="simple-content-order-item-edit"' ) );
 		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=' . $public . '&action=edit&filtered=1' ) ) . '"', $html );
-		$this->assertMatchesRegularExpression( '#data-id="' . $private . '">(?:(?!</li>).)*Private(?:(?!</li>).)*</li>#s', $html );
-		$this->assertDoesNotMatchRegularExpression( '#data-id="' . $private . '">(?:(?!</li>).)*simple-content-order-item-edit#s', $html );
+		$this->assertMatchesRegularExpression( '#data-id="' . $private . '"[^>]*>(?:(?!</li>).)*Private(?:(?!</li>).)*</li>#s', $html );
+		$this->assertDoesNotMatchRegularExpression( '#data-id="' . $private . '"[^>]*>(?:(?!</li>).)*simple-content-order-item-edit#s', $html );
+	}
+
+	/**
+	 * Each row carries its publication date as `post_date`, in the site's time,
+	 * the field initialize_manual_order() sorts by: "Reset order" sorts by it.
+	 */
+	public function test_each_row_carries_its_local_publication_date(): void {
+		update_option( 'timezone_string', 'Europe/Rome' );
+		$this->log_in( 'editor' );
+		$post = $this->create_post( 0, 'publish', '2024-07-01 10:00:00' );
+		$this->assertSame( '2024-07-01 08:00:00', get_post( $post )->post_date_gmt, 'The site time must differ from GMT.' );
+
+		$html = $this->render( 'sco_test_flat' );
+
+		$this->assertSame( 1, preg_match( '#<li\b[^>]*\bdata-id="' . $post . '"[^>]*>#', $html, $row ) );
+		$this->assertStringContainsString( ' data-date="2024-07-01 10:00:00"', $row[0] );
 	}
 
 	/**

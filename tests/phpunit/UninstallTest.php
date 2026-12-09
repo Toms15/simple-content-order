@@ -206,9 +206,11 @@ class UninstallTest extends WP_UnitTestCase {
 	public function test_uninstall_removes_all_and_only_the_plugin_options(): void {
 		self::factory()->post->create();
 		$this->enable_post_types( array( 'post', 'page' ) );
+		// Taking Posts out starts a pausa dell'ordinamento, which writes its own option.
+		$this->enable_post_types( array() );
 		update_option( self::FOREIGN_OPTION, 'kept' );
 		$this->assertSame(
-			array( 'simple_content_order_initialized_post_types', 'simple_content_order_post_types' ),
+			array( 'simple_content_order_initialized_post_types', 'simple_content_order_paused_post_types', 'simple_content_order_post_types' ),
 			$this->prefixed_options()
 		);
 		$blogname = get_option( 'blogname' );
@@ -241,7 +243,8 @@ class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Deactivating the plugin removes nothing: options and menu_order stay.
+	 * Deactivating the plugin removes nothing: options and menu_order stay. Only the
+	 * record of the pausa dell'ordinamento is written, as deactivation starts one.
 	 */
 	public function test_deactivation_removes_nothing(): void {
 		$ids = self::factory()->post->create_many( 2 );
@@ -258,6 +261,10 @@ class UninstallTest extends WP_UnitTestCase {
 		foreach ( $options as $name => $value ) {
 			wp_cache_delete( $name, 'options' );
 			wp_cache_delete( 'alloptions', 'options' );
+			if ( \SimpleContentOrder\PAUSES_OPTION === $name ) {
+				$this->assertSame( array( 'post' ), array_keys( get_option( $name ) ), $name );
+				continue;
+			}
 			$this->assertSame( $value, get_option( $name ), $name );
 		}
 		$this->assertSame( $orders, $this->menu_orders( $ids ) );
@@ -283,9 +290,10 @@ class UninstallTest extends WP_UnitTestCase {
 			switch_to_blog( $site );
 			$ids = self::factory()->post->create_many( 2 );
 			$this->enable_post_types( array( 'post' ) );
+			$this->enable_post_types( array() );
 			$orders[ $site ] = $this->menu_orders( $ids );
 			update_option( self::FOREIGN_OPTION, 'kept' );
-			$this->assertCount( 2, $this->prefixed_options(), "site {$site}" );
+			$this->assertCount( 3, $this->prefixed_options(), "site {$site}" );
 			restore_current_blog();
 		}
 

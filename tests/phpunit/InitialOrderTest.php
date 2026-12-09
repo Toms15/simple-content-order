@@ -206,14 +206,15 @@ class InitialOrderTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->menu_order( $older ), 'Disabling must not touch menu_order.' );
 		$this->assertSame( 1, $this->menu_order( $newer ), 'Disabling must not touch menu_order.' );
 
-		// Posts created while disabled don't trigger a new initialization either.
+		// Posts created while disabled don't trigger a new initialization either: the end
+		// of the pausa dell'ordinamento puts them first and leaves the others as they are.
 		$latest = $this->create_post( '2025-01-01 10:00:00', 'publish', 9 );
 
 		update_option( SETTINGS_OPTION, array( 'sco_test_flat' ) );
 
 		$this->assertSame( 0, $this->menu_order( $older ) );
 		$this->assertSame( 1, $this->menu_order( $newer ) );
-		$this->assertSame( 9, $this->menu_order( $latest ) );
+		$this->assertSame( -1, $this->menu_order( $latest ) );
 	}
 
 	/**

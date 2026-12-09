@@ -19,6 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 const PLUGIN_OPTIONS = array(
 	SETTINGS_OPTION,
 	INITIALIZED_OPTION,
+	PAUSES_OPTION,
 );
 
 /**
@@ -40,21 +41,5 @@ function delete_plugin_options(): void {
  * @return void
  */
 function uninstall(): void {
-	if ( ! is_multisite() ) {
-		delete_plugin_options();
-		return;
-	}
-
-	$site_ids = get_sites(
-		array(
-			'fields'                 => 'ids',
-			'number'                 => 0,
-			'update_site_meta_cache' => false,
-		)
-	);
-	foreach ( $site_ids as $site_id ) {
-		switch_to_blog( $site_id );
-		delete_plugin_options();
-		restore_current_blog();
-	}
+	run_on_every_site( __NAMESPACE__ . '\delete_plugin_options' );
 }

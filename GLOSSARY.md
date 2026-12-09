@@ -16,6 +16,10 @@ _Avoid_: Ordinamento custom, posizione, priorità
 La schermata, sotto il menu di ogni post type ordinabile, in cui si modifica l'ordine manuale con frecce o drag&drop.
 _Avoid_: Pagina di riordino, sorter
 
+**Pausa dell'ordinamento**:
+Il periodo in cui un post type che è già stato ordinabile non lo è più, perché l'amministratore l'ha tolto dalle impostazioni di ordinamento o perché il plugin è inattivo. Finisce quando il post type torna ordinabile; i contenuti creati durante la pausa vanno allora in cima all'ordine manuale.
+_Avoid_: Gap, disabilitazione, sospensione
+
 **Impostazioni di ordinamento**:
 La schermata in Strumenti in cui l'amministratore sceglie quali post type sono ordinabili.
 _Avoid_: Opzioni, pagina settings

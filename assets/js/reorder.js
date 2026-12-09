@@ -116,6 +116,10 @@
 	 * positions: rows out of view sized by a guess would put them off, more so
 	 * with long titles. All the heights are read first, then all written, so
 	 * the list is laid out only once.
+	 *
+	 * The heights are set without `auto`: with it the browser would keep using,
+	 * for a row already shown, the height it remembers from then, even after
+	 * a new width wrapped its title differently.
 	 */
 	function measureRows() {
 		list.classList.remove( 'simple-content-order-list-measured' );
@@ -126,7 +130,7 @@
 				.reduce( ( sum, value ) => sum + parseFloat( value ), 0 );
 			return row.getBoundingClientRect().height - frame;
 		} );
-		rows.forEach( ( row, index ) => row.style.setProperty( 'contain-intrinsic-block-size', `auto ${ heights[ index ] }px` ) );
+		rows.forEach( ( row, index ) => row.style.setProperty( 'contain-intrinsic-block-size', `${ heights[ index ] }px` ) );
 		list.classList.add( 'simple-content-order-list-measured' );
 	}
 
@@ -292,22 +296,24 @@
 	updateMoveButtons();
 
 	measureRows();
+
 	// A new width of the list (window resized, admin menu folded) wraps the titles differently:
-	// measure again once it settles, unless a row is being dragged.
+	// measure again once it settles. Not while a row is being dragged: then once it is dropped.
 	let measuredWidth = list.clientWidth;
 	let resizeTimer = 0;
-	new window.ResizeObserver( () => {
-		if ( list.clientWidth === measuredWidth ) {
-			return;
+	function measureRowsIfResized() {
+		if ( list.clientWidth !== measuredWidth && ! list.querySelector( '.ui-sortable-helper' ) ) {
+			measuredWidth = list.clientWidth;
+			measureRows();
 		}
-		window.clearTimeout( resizeTimer );
-		resizeTimer = window.setTimeout( () => {
-			if ( ! list.querySelector( '.ui-sortable-helper' ) ) {
-				measuredWidth = list.clientWidth;
-				measureRows();
-			}
-		}, 200 );
+	}
+	new window.ResizeObserver( () => {
+		if ( list.clientWidth !== measuredWidth ) {
+			window.clearTimeout( resizeTimer );
+			resizeTimer = window.setTimeout( measureRowsIfResized, 200 );
+		}
 	} ).observe( list );
+	$( list ).simpleContentOrderSortable( 'option', 'stop', measureRowsIfResized );
 
 	window.addEventListener( 'beforeunload', ( event ) => {
 		if ( state.saving || hasUnsavedChanges() ) {

@@ -18,8 +18,9 @@
 /*
  * With ~1000 rows, only the ones in view are laid out and painted in full.
  * The script turns this on once it has given every row its real height as
- * contain-intrinsic-block-size: a row out of view keeps the place it has in
- * view, so dragging far never makes the placeholder jump.
+ * contain-intrinsic-block-size, measured again whenever the list width
+ * changes: a row out of view keeps the place it has in view, so dragging
+ * far never makes the placeholder jump.
  */
 .simple-content-order-list-measured > .simple-content-order-item {
 	content-visibility: auto;

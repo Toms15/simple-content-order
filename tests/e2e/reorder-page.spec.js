@@ -306,10 +306,11 @@ test.describe( 'Pagina Ordina', () => {
 			expect( sizes.row ).toBeLessThanOrEqual( 60 );
 		} );
 
-		for ( const [ label, loaded, width ] of /** @type {[string, number, number][]} */ ( [
-			[ '1280px wide', 1280, 1280 ],
-			[ '600px wide', 600, 600 ],
-			[ 'loaded 1280px wide, then 600px', 1280, 600 ],
+		for ( const [ label, loaded, width, whileDragging ] of /** @type {[string, number, number, boolean][]} */ ( [
+			[ '1280px wide', 1280, 1280, false ],
+			[ '600px wide', 600, 600, false ],
+			[ 'loaded 1280px wide, then 600px', 1280, 600, false ],
+			[ 'loaded 1280px wide, then 600px while a row is dragged', 1280, 600, true ],
 		] ) ) {
 			test( `rows out of view keep their real height, a long title included, ${ label }`, async ( { page } ) => {
 				test.setTimeout( 120_000 );
@@ -320,9 +321,43 @@ test.describe( 'Pagina Ordina', () => {
 				await expect( list ).toHaveClass( /simple-content-order-list-measured/ );
 				const longRow = page.locator( `#simple-content-order-item-${ ids[ LONG ] }` );
 				if ( width !== loaded ) {
+					// Shown once at the first width, so the browser remembers its size then, and out of view again.
+					const nextFrames = () => page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+					await longRow.scrollIntoViewIfNeeded();
+					await page.locator( `#simple-content-order-item-${ ids[ LONG + 1 ] }` ).scrollIntoViewIfNeeded();
+					await nextFrames();
+					await page.evaluate( () => window.scrollTo( 0, 0 ) );
+					await nextFrames();
 					// The narrower list wraps the long title over more lines: the row out of view grows once measured again.
 					const height = await longRow.evaluate( ( row ) => row.getBoundingClientRect().height );
-					await page.setViewportSize( { width, height: 800 } );
+					if ( whileDragging ) {
+						// The list gets narrower while the first row is held (as when the admin menu is folded):
+						// the rows are measured again once it is dropped.
+						const title = page.locator( '#simple-content-order-list > li .simple-content-order-item-title' ).first();
+						const box = /** @type {{ x: number, y: number, height: number }} */ ( await title.boundingBox() );
+						await page.mouse.move( box.x + 5, box.y + box.height / 2 );
+						await page.mouse.down();
+						await page.mouse.move( box.x + 5, box.y + box.height / 2 + 8, { steps: 2 } );
+						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 1 );
+						await list.evaluate( ( element, max ) => ( /** @type {HTMLElement} */ ( element ).style.maxWidth = `${ max }px` ), width - 200 );
+						await page.mouse.move( box.x + 5, box.y + box.height / 2, { steps: 2 } );
+						// Past the wait after which a resizing is taken as over, the row still held.
+						await page.waitForTimeout( 500 );
+						// Measured as the row is dropped, not only after the next change of the list: read right
+						// after jQuery UI handles the mouseup on the document, before any timer can run.
+						await longRow.evaluate( ( row ) =>
+							window.addEventListener(
+								'mouseup',
+								() => ( /** @type {any} */ ( window ).scoDroppedHeight = row.getBoundingClientRect().height ),
+								{ once: true }
+							)
+						);
+						await page.mouse.up();
+						expect( await page.evaluate( () => /** @type {any} */ ( window ).scoDroppedHeight ) ).toBeGreaterThan( height );
+						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 0 );
+					} else {
+						await page.setViewportSize( { width, height: 800 } );
+					}
 					await expect.poll( () => longRow.evaluate( ( row ) => row.getBoundingClientRect().height ) ).toBeGreaterThan( height );
 				}
 

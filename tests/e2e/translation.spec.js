@@ -136,6 +136,8 @@ test.describe( 'Translation', () => {
 			const row = page.locator( `${ ROWS }[data-id="${ beta }"]` );
 			await expect( row.getByRole( 'link', { name: `Modifica “${ TITLES[ 1 ] }”`, exact: true } ) ).toHaveCount( 1 );
 			await expect( row.getByRole( 'button', { name: `Sposta “${ TITLES[ 1 ] }” in giù`, exact: true } ) ).toHaveCount( 1 );
+			await expect( row.getByRole( 'button', { name: `Sposta “${ TITLES[ 1 ] }” in cima`, exact: true } ) ).toHaveAttribute( 'title', `Sposta “${ TITLES[ 1 ] }” in cima` );
+			await expect( row.getByRole( 'button', { name: `Sposta “${ TITLES[ 1 ] }” in fondo`, exact: true } ) ).toHaveAttribute( 'title', `Sposta “${ TITLES[ 1 ] }” in fondo` );
 			expectNoEnglishStrings( await shownText( page ) );
 
 			// The script's own strings: the announcement of a move…

@@ -380,10 +380,15 @@ function render_reorder_page( string $post_type ): void {
  * Renders one row of the Pagina Ordina list.
  *
  * Each row is a list item carrying the post ID, so the reordering controls can
- * move rows and read the new order back from the list. Its "Move up" and "Move
- * down" buttons, named after the post, move it one place from the keyboard.
- * They start disabled, since they do nothing without the script; the script
- * enables them, all but "Move up" on the first row and "Move down" on the last.
+ * move rows and read the new order back from the list. It takes two lines: the
+ * title with its Edit link, the ID and the status first, then the move
+ * buttons. Those, named after the post, move it from the keyboard too: to the
+ * top, one place up, one place down, to the bottom. They show only an icon,
+ * their name as a tooltip.
+ *
+ * The buttons start disabled, since they do nothing without the script; the
+ * script enables them, all but "Move to the top" and "Move up" on the first
+ * row and "Move down" and "Move to the bottom" on the last.
  *
  * @param \WP_Post $post Light post from get_manual_order_posts().
  * @return void
@@ -397,47 +402,51 @@ function render_reorder_item( \WP_Post $post ): void {
 	$status = get_post_status_object( $post->post_status );
 	$label  = $status ? $status->label : $post->post_status;
 	$edit   = get_reorder_item_edit_link( $post );
+
+	$moves = array(
+		/* translators: %s: post title. */
+		'top'    => array( __( 'Move “%s” to the top', 'simple-content-order' ), 'dashicons-controls-skipforward' ),
+		/* translators: %s: post title. */
+		'up'     => array( __( 'Move “%s” up', 'simple-content-order' ), 'dashicons-arrow-up-alt2' ),
+		/* translators: %s: post title. */
+		'down'   => array( __( 'Move “%s” down', 'simple-content-order' ), 'dashicons-arrow-down-alt2' ),
+		/* translators: %s: post title. */
+		'bottom' => array( __( 'Move “%s” to the bottom', 'simple-content-order' ), 'dashicons-controls-skipforward' ),
+	);
 	?>
 	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
-		<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>
-		<span class="simple-content-order-status simple-content-order-status-<?php echo esc_attr( sanitize_html_class( $post->post_status ) ); ?>"><?php echo esc_html( $label ); ?></span>
-		<span class="simple-content-order-item-id">
+		<div class="simple-content-order-item-details">
+			<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>
+			<?php if ( $edit ) : ?>
+				<a class="simple-content-order-item-edit" href="<?php echo esc_url( $edit ); ?>">
+					<?php esc_html_e( 'Edit', 'simple-content-order' ); ?>
+					<span class="screen-reader-text">
+						<?php
+						/* translators: %s: post title. */
+						echo esc_html( sprintf( __( '“%s”', 'simple-content-order' ), $title ) );
+						?>
+					</span>
+				</a>
+			<?php endif; ?>
+			<span class="simple-content-order-item-id">
+				<?php
+				/* translators: %d: post ID. */
+				echo esc_html( sprintf( __( 'ID: %d', 'simple-content-order' ), $post->ID ) );
+				?>
+			</span>
+			<span class="simple-content-order-status simple-content-order-status-<?php echo esc_attr( sanitize_html_class( $post->post_status ) ); ?>"><?php echo esc_html( $label ); ?></span>
+		</div>
+		<div class="simple-content-order-item-move">
 			<?php
-			/* translators: %d: post ID. */
-			echo esc_html( sprintf( __( 'ID: %d', 'simple-content-order' ), $post->ID ) );
-			?>
-		</span>
-		<?php if ( $edit ) : ?>
-			<a class="simple-content-order-item-edit" href="<?php echo esc_url( $edit ); ?>">
-				<?php esc_html_e( 'Edit', 'simple-content-order' ); ?>
-				<span class="screen-reader-text">
-					<?php
-					/* translators: %s: post title. */
-					echo esc_html( sprintf( __( '“%s”', 'simple-content-order' ), $title ) );
-					?>
-				</span>
-			</a>
-		<?php endif; ?>
-		<span class="simple-content-order-item-move">
-			<button type="button" class="button simple-content-order-move-up" disabled>
-				<span class="dashicons dashicons-arrow-up-alt2" aria-hidden="true"></span>
-				<span class="screen-reader-text">
-					<?php
-					/* translators: %s: post title. */
-					echo esc_html( sprintf( __( 'Move “%s” up', 'simple-content-order' ), $title ) );
-					?>
-				</span>
-			</button>
-			<button type="button" class="button simple-content-order-move-down" disabled>
-				<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
-				<span class="screen-reader-text">
-					<?php
-					/* translators: %s: post title. */
-					echo esc_html( sprintf( __( 'Move “%s” down', 'simple-content-order' ), $title ) );
-					?>
-				</span>
-			</button>
-		</span>
+			foreach ( $moves as $direction => list( $format, $icon ) ) :
+				$name = sprintf( $format, $title );
+				?>
+				<button type="button" class="button simple-content-order-move-<?php echo esc_attr( $direction ); ?>" title="<?php echo esc_attr( $name ); ?>" disabled>
+					<span class="dashicons <?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span>
+					<span class="screen-reader-text"><?php echo esc_html( $name ); ?></span>
+				</button>
+			<?php endforeach; ?>
+		</div>
 	</li>
 	<?php
 }

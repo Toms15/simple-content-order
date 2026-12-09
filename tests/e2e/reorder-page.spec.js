@@ -229,6 +229,8 @@ test.describe( 'Pagina Ordina', () => {
 
 	test.describe( 'with ~1000 posts', () => {
 		const COUNT = 1000;
+		// One of them, well below the first screen, has a title that wraps over several lines.
+		const LONG = 600;
 		/** @type {number[]} */
 		let ids = [];
 
@@ -236,7 +238,7 @@ test.describe( 'Pagina Ordina', () => {
 			ids = JSON.parse(
 				wpCli( [
 					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk book ' . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
+					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => ( ${ LONG } === $i ? str_repeat( 'A book with a title long enough to wrap ', 12 ) : 'Bulk book ' ) . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
 				] )
 			);
 		} );
@@ -287,7 +289,113 @@ test.describe( 'Pagina Ordina', () => {
 			expect( timing.layout ).toBeLessThan( 200 );
 			expect( timing.scroll ).toBeLessThan( 200 );
 			await expect( rows.last() ).toBeInViewport();
+
+			// Compact rows: the second line holds small buttons, so 1000 rows stay a list one can scroll through.
+			const sizes = await rows.last().evaluate( ( row ) => ( {
+				row: row.getBoundingClientRect().height,
+				buttons: Array.from( row.querySelectorAll( '.simple-content-order-item-move button' ), ( button ) => {
+					const box = button.getBoundingClientRect();
+					return [ box.width, box.height ];
+				} ),
+			} ) );
+			expect( sizes.buttons ).toHaveLength( 4 );
+			for ( const [ width, height ] of sizes.buttons ) {
+				expect( width ).toBeLessThanOrEqual( 30 );
+				expect( height ).toBeLessThanOrEqual( 24 );
+			}
+			expect( sizes.row ).toBeLessThanOrEqual( 60 );
 		} );
+
+		for ( const [ label, loaded, width, whileDragging ] of /** @type {[string, number, number, boolean][]} */ ( [
+			[ '1280px wide', 1280, 1280, false ],
+			[ '600px wide', 600, 600, false ],
+			[ 'loaded 1280px wide, then 600px', 1280, 600, false ],
+			[ 'loaded 1280px wide, then 600px while a row is dragged', 1280, 600, true ],
+		] ) ) {
+			test( `rows out of view keep their real height, a long title included, ${ label }`, async ( { page } ) => {
+				test.setTimeout( 120_000 );
+				await page.setViewportSize( { width: loaded, height: 800 } );
+				await page.goto( BOOKS_URL );
+				const list = page.locator( '#simple-content-order-list' );
+				// The script lets every row be laid out once before the ones out of view are skipped.
+				await expect( list ).toHaveClass( /simple-content-order-list-measured/ );
+				const longRow = page.locator( `#simple-content-order-item-${ ids[ LONG ] }` );
+				if ( width !== loaded ) {
+					// Shown once at the first width, so the browser remembers its size then, and out of view again.
+					const nextFrames = () => page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+					await longRow.scrollIntoViewIfNeeded();
+					await page.locator( `#simple-content-order-item-${ ids[ LONG + 1 ] }` ).scrollIntoViewIfNeeded();
+					await nextFrames();
+					await page.evaluate( () => window.scrollTo( 0, 0 ) );
+					await nextFrames();
+					// The narrower list wraps the long title over more lines: the row out of view grows once measured again.
+					const height = await longRow.evaluate( ( row ) => row.getBoundingClientRect().height );
+					if ( whileDragging ) {
+						// The list gets narrower while the first row is held (as when the admin menu is folded):
+						// the rows are measured again once it is dropped.
+						const title = page.locator( '#simple-content-order-list > li .simple-content-order-item-title' ).first();
+						const box = /** @type {{ x: number, y: number, height: number }} */ ( await title.boundingBox() );
+						await page.mouse.move( box.x + 5, box.y + box.height / 2 );
+						await page.mouse.down();
+						await page.mouse.move( box.x + 5, box.y + box.height / 2 + 8, { steps: 2 } );
+						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 1 );
+						await list.evaluate( ( element, max ) => ( /** @type {HTMLElement} */ ( element ).style.maxWidth = `${ max }px` ), width - 200 );
+						await page.mouse.move( box.x + 5, box.y + box.height / 2, { steps: 2 } );
+						// Past the wait after which a resizing is taken as over, the row still held.
+						await page.waitForTimeout( 500 );
+						// Measured as the row is dropped, not only after the next change of the list: read right
+						// after jQuery UI handles the mouseup on the document, before any timer can run.
+						await longRow.evaluate( ( row ) =>
+							window.addEventListener(
+								'mouseup',
+								() => ( /** @type {any} */ ( window ).scoDroppedHeight = row.getBoundingClientRect().height ),
+								{ once: true }
+							)
+						);
+						await page.mouse.up();
+						expect( await page.evaluate( () => /** @type {any} */ ( window ).scoDroppedHeight ) ).toBeGreaterThan( height );
+						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 0 );
+					} else {
+						await page.setViewportSize( { width, height: 800 } );
+					}
+					await expect.poll( () => longRow.evaluate( ( row ) => row.getBoundingClientRect().height ) ).toBeGreaterThan( height );
+				}
+
+				/**
+				 * Reads where a row sits in the list and how tall it is.
+				 *
+				 * @param {number} id Post ID.
+				 */
+				const place = ( id ) =>
+					page.locator( `#simple-content-order-item-${ id }` ).evaluate( ( row ) => {
+						const listTop = /** @type {HTMLElement} */ ( row.parentElement ).getBoundingClientRect().top;
+						const box = row.getBoundingClientRect();
+						return { top: box.top - listTop, height: box.height };
+					} );
+
+				// Out of view: the sizes the sortable list works with while dragging.
+				const long = ids[ LONG ];
+				const after = ids[ LONG + 1 ];
+				const last = ids[ COUNT - 1 ];
+				const before = { long: await place( long ), after: await place( after ), last: await place( last ) };
+
+				// In view, laid out for real.
+				await page.locator( `#simple-content-order-item-${ long }` ).scrollIntoViewIfNeeded();
+				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+				const shown = await place( long );
+				const shownAfter = await place( after );
+				await page.locator( `#simple-content-order-item-${ last }` ).scrollIntoViewIfNeeded();
+				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+				const shownLast = await place( last );
+
+				// The long title wraps, so its row is taller than the others.
+				expect( shown.height ).toBeGreaterThan( shownAfter.height + 10 );
+				// Nothing moves once in view: where a row is dropped is where it shows.
+				expect( before.long ).toEqual( shown );
+				expect( before.after ).toEqual( shownAfter );
+				expect( before.last ).toEqual( shownLast );
+			} );
+		}
 	} );
 } );
 

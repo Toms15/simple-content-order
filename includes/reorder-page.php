@@ -353,6 +353,10 @@ function render_reorder_page( string $post_type ): void {
 				<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
 					<?php esc_html_e( 'Save order', 'simple-content-order' ); ?>
 				</button>
+				<?php // Starts disabled, as it does nothing without the script; the script enables it for good. ?>
+				<button type="button" id="simple-content-order-reset" class="button" disabled>
+					<?php esc_html_e( 'Reset order', 'simple-content-order' ); ?>
+				</button>
 				<span class="spinner"></span>
 				<div id="simple-content-order-notice" class="simple-content-order-notice notice inline" hidden><p></p></div>
 			</div>
@@ -380,11 +384,14 @@ function render_reorder_page( string $post_type ): void {
  * Renders one row of the Pagina Ordina list.
  *
  * Each row is a list item carrying the post ID, so the reordering controls can
- * move rows and read the new order back from the list. It takes two lines: the
- * title with its Edit link, the ID and the status first, then the move
- * buttons. Those, named after the post, move it from the keyboard too: to the
- * top, one place up, one place down, to the bottom. They show only an icon,
- * their name as a tooltip.
+ * move rows and read the new order back from the list, and its publication
+ * date (`post_date`, which initialize_manual_order() sorts by), so "Reset
+ * order" can put the rows back in the initial order without asking the server.
+ *
+ * It takes two lines: the title with its Edit link, the ID and the status
+ * first, then the move buttons. Those, named after the post, move it from the
+ * keyboard too: to the top, one place up, one place down, to the bottom. They
+ * show only an icon, their name as a tooltip.
  *
  * The buttons start disabled, since they do nothing without the script; the
  * script enables them, all but "Move to the top" and "Move up" on the first
@@ -414,7 +421,7 @@ function render_reorder_item( \WP_Post $post ): void {
 		'bottom' => array( __( 'Move “%s” to the bottom', 'simple-content-order' ), 'dashicons-controls-skipforward' ),
 	);
 	?>
-	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
+	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-date="<?php echo esc_attr( $post->post_date ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
 		<div class="simple-content-order-item-details">
 			<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>
 			<?php if ( $edit ) : ?>

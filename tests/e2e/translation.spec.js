@@ -165,6 +165,20 @@ test.describe( 'Translation', () => {
 			await save.click();
 			await expect( notice ).toHaveText( 'Ordine salvato.' );
 			expect( readMenuOrders( 'sco_book' )[ beta ] ).toBeLessThan( readMenuOrders( 'sco_book' )[ alfa ] );
+
+			// "Reset order" and what it announces: once the list is by publication date…
+			const reset = page.getByRole( 'button', { name: 'Ripristina ordine', exact: true } );
+			await reset.click();
+			await reset.click();
+			expect( ( await page.evaluate( () => /** @type {any} */ ( window ).scoSpoken ) ).at( -1 ) ).toBe(
+				"L'ordine è già per data di pubblicazione."
+			);
+			// …and after the first row is moved away from it.
+			await page.locator( ROWS ).first().locator( '.simple-content-order-move-down' ).click();
+			await reset.click();
+			expect( ( await page.evaluate( () => /** @type {any} */ ( window ).scoSpoken ) ).at( -1 ) ).toBe(
+				'Ordine ripristinato per data di pubblicazione. Salva per confermarlo.'
+			);
 		} );
 	} );
 } );

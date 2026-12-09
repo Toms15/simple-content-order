@@ -3,10 +3,13 @@
  * ("Move to the top", "Move up", "Move down", "Move to the bottom"), and saves
  * the ordine manuale with "Save order".
  *
+ * "Reset order" puts the rows back in the initial order, by publication date,
+ * as one more way of moving them.
+ *
  * Nothing is sent until "Save order" is clicked. Every way of moving a row
- * (drag and drop, the move buttons) changes the list in place and then
- * calls orderChanged(): the list itself is the order being edited, compared
- * with the last saved one to tell whether there are unsaved changes.
+ * (drag and drop, the move buttons, "Reset order") changes the list in place
+ * and then calls orderChanged(): the list itself is the order being edited,
+ * compared with the last saved one to tell whether there are unsaved changes.
  *
  * The list carries the state of the order it shows (`data-state`), sent with
  * every save: if the order changed meanwhile the server refuses the save with
@@ -26,6 +29,7 @@
 	}
 
 	const saveButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'simple-content-order-save' ) );
+	const resetButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'simple-content-order-reset' ) );
 	const notice = /** @type {HTMLElement} */ ( document.getElementById( 'simple-content-order-notice' ) );
 	const spinner = saveButton.parentElement?.querySelector( '.spinner' );
 
@@ -196,6 +200,51 @@
 	}
 
 	/**
+	 * Compares two rows in the initial order of the ordine manuale, the one
+	 * initialize_manual_order() writes: publication date, newest first, then
+	 * highest ID first.
+	 *
+	 * The dates are `post_date` as MySQL writes it ("2024-05-01 09:30:00"),
+	 * whose text sorts as the date does.
+	 *
+	 * @param {HTMLElement} a
+	 * @param {HTMLElement} b
+	 * @return {number} Negative when `a` comes first.
+	 */
+	function byPublicationDate( a, b ) {
+		const dateA = a.dataset.date || '';
+		const dateB = b.dataset.date || '';
+		if ( dateA !== dateB ) {
+			return dateA < dateB ? 1 : -1;
+		}
+		return Number( b.dataset.id ) - Number( a.dataset.id );
+	}
+
+	/**
+	 * Puts the rows back in the initial order, only on the page, and announces
+	 * it: like any other move, it counts once saved with "Save order", and is
+	 * undone by leaving without saving, so it asks for no confirmation.
+	 *
+	 * The focus stays on "Reset order": only the rows move.
+	 */
+	function resetOrder() {
+		const rows = /** @type {HTMLElement[]} */ ( Array.from( list.children ) );
+		const sorted = [ ...rows ].sort( byPublicationDate );
+
+		if ( sorted.every( ( row, index ) => row === rows[ index ] ) ) {
+			wp.a11y.speak( __( 'The order is already by publication date.', 'simple-content-order' ), 'polite' );
+			return;
+		}
+
+		// One insertion for the whole list.
+		const fragment = document.createDocumentFragment();
+		sorted.forEach( ( row ) => fragment.appendChild( row ) );
+		list.appendChild( fragment );
+		orderChanged();
+		wp.a11y.speak( __( 'Order reset to publication date. Save to confirm it.', 'simple-content-order' ), 'polite' );
+	}
+
+	/**
 	 * Sends the order shown in the list to be saved.
 	 */
 	function save() {
@@ -280,6 +329,10 @@
 	} );
 
 	saveButton.addEventListener( 'click', save );
+
+	// Rendered disabled, so it is never active before this script runs; from now on it always is.
+	resetButton.disabled = false;
+	resetButton.addEventListener( 'click', resetOrder );
 
 	// One listener for the move buttons of every row.
 	list.addEventListener( 'click', ( event ) => {

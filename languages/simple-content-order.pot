@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-09T13:27:09+00:00\n"
+"POT-Creation-Date: 2026-12-09T20:03:44+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: simple-content-order\n"
@@ -52,46 +52,50 @@ msgstr ""
 msgid "Save order"
 msgstr ""
 
-#: includes/reorder-page.php:399
+#: includes/reorder-page.php:358
+msgid "Reset order"
+msgstr ""
+
+#: includes/reorder-page.php:406
 msgid "(no title)"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:408
+#: includes/reorder-page.php:415
 #, php-format
 msgid "Move “%s” to the top"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:410
+#: includes/reorder-page.php:417
 #, php-format
 msgid "Move “%s” up"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:412
+#: includes/reorder-page.php:419
 #, php-format
 msgid "Move “%s” down"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:414
+#: includes/reorder-page.php:421
 #, php-format
 msgid "Move “%s” to the bottom"
 msgstr ""
 
-#: includes/reorder-page.php:422
+#: includes/reorder-page.php:429
 msgid "Edit"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:426
+#: includes/reorder-page.php:433
 #, php-format
 msgid "“%s”"
 msgstr ""
 
 #. translators: %d: post ID.
-#: includes/reorder-page.php:434
+#: includes/reorder-page.php:441
 #, php-format
 msgid "ID: %d"
 msgstr ""
@@ -126,8 +130,8 @@ msgid "The order is being saved by someone else. Please try again in a moment."
 msgstr ""
 
 #: includes/save-order.php:399
-#: assets/js/reorder.js:207
-#: assets/js/reorder.js:213
+#: assets/js/reorder.js:282
+#: assets/js/reorder.js:288
 msgid "The order could not be saved. Please try again."
 msgstr ""
 
@@ -178,7 +182,15 @@ msgid "Show the content in the manual order set on the Reorder screen, instead o
 msgstr ""
 
 #. translators: 1: new position of the item, 2: number of items.
-#: assets/js/reorder.js:167
+#: assets/js/reorder.js:197
 #, js-format
 msgid "Moved to position %1$d of %2$d."
+msgstr ""
+
+#: assets/js/reorder.js:235
+msgid "The order is already by publication date."
+msgstr ""
+
+#: assets/js/reorder.js:244
+msgid "Order reset to publication date. Save to confirm it."
 msgstr ""

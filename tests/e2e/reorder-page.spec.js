@@ -156,9 +156,9 @@ test.describe( 'Pagina Ordina', () => {
 		await expect( page.locator( '#adminmenu a[href*="simple-content-order-reorder-sco_issue"]' ) ).toHaveCount( 0 );
 		await expect( page.locator( '#adminmenu a', { hasText: /^Reorder$/ } ) ).toHaveCount( 1 );
 
-		// Nor a page behind the URL.
+		// Nor a page behind the URL: WordPress refuses it, with 403 before 7.2 and 404 since.
 		const response = await page.goto( BOOKS_URL );
-		expect( response?.status() ).toBe( 403 );
+		expect( [ 403, 404 ] ).toContain( response?.status() );
 		await expect( page.locator( '#simple-content-order-list' ) ).toHaveCount( 0 );
 	} );
 

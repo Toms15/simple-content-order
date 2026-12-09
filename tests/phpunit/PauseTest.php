@@ -10,10 +10,12 @@ namespace SimpleContentOrder\Tests;
 
 use WP_UnitTestCase;
 
+use function SimpleContentOrder\end_pause;
 use function SimpleContentOrder\end_pauses_of_sortable_post_types;
 use function SimpleContentOrder\get_manual_order_posts;
 use function SimpleContentOrder\get_paused_post_types;
 use function SimpleContentOrder\save_manual_order;
+use function SimpleContentOrder\start_pauses;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
 use const SimpleContentOrder\PAUSES_OPTION;
@@ -441,6 +443,129 @@ class PauseTest extends WP_UnitTestCase {
 			$this->assertSame( array(), get_paused_post_types(), "site {$site}" );
 			restore_current_blog();
 		}
+	}
+
+	/**
+	 * Puts back a copy of the autoloaded options taken earlier in the request, as a
+	 * request that started before another one wrote the option still holds it.
+	 *
+	 * @param array<string, mixed> $stale Autoloaded options, as cached then.
+	 * @return void
+	 */
+	private function restore_stale_cache( array $stale ): void {
+		wp_cache_set( 'alloptions', $stale, 'options' );
+		wp_cache_delete( PAUSES_OPTION, 'options' );
+		// An option missing then was remembered as missing.
+		wp_cache_set( 'notoptions', isset( $stale[ PAUSES_OPTION ] ) ? array() : array( PAUSES_OPTION => true ), 'options' );
+	}
+
+	/**
+	 * Returns the stored pauses, past the options cache.
+	 *
+	 * @return array<string, int>
+	 */
+	private function stored_pauses(): array {
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( PAUSES_OPTION, 'options' );
+
+		return get_paused_post_types();
+	}
+
+	/**
+	 * A request still holding the pause in its options cache, after another one ended
+	 * it, leaves alone the manual order saved meanwhile.
+	 */
+	public function test_ending_a_pause_already_ended_elsewhere_keeps_the_order_saved_meanwhile(): void {
+		$this->create_ordered_posts();
+		$this->set_sortable( array( 'post' ) );
+		$this->create_paused_posts();
+		$stale = wp_cache_get( 'alloptions', 'options' );
+		$this->assertArrayHasKey( 'sco_test_flat', maybe_unserialize( $stale[ PAUSES_OPTION ] ?? 'a:0:{}' ) );
+
+		$this->set_sortable( array( 'post', 'sco_test_flat' ) );
+		$saved = array_reverse( $this->order() );
+		$this->assertIsInt( save_manual_order( 'sco_test_flat', $saved ) );
+		$before = $this->stored( $saved );
+
+		$this->restore_stale_cache( $stale );
+		$this->assertTrue( end_pause( 'sco_test_flat' ) );
+
+		$this->assertSame( $before, $this->stored( $saved ) );
+		$this->assertSame( $saved, $this->order() );
+	}
+
+	/**
+	 * Ending a pause with a stale copy of the option in the cache keeps the pause
+	 * another request started meanwhile.
+	 */
+	public function test_ending_a_pause_keeps_a_pause_started_meanwhile(): void {
+		$this->create_ordered_posts();
+		$this->create_ordered_posts( 'post' );
+		$this->set_sortable( array( 'post' ) );
+		$stale = wp_cache_get( 'alloptions', 'options' );
+
+		start_pauses( array( 'post' ) );
+		$this->restore_stale_cache( $stale );
+		$this->assertTrue( end_pause( 'sco_test_flat' ) );
+
+		$this->assertSame( array( 'post' ), array_keys( $this->stored_pauses() ) );
+	}
+
+	/**
+	 * Starting a pause with a stale copy of the option in the cache keeps the pause
+	 * another request started meanwhile.
+	 */
+	public function test_starting_a_pause_keeps_a_pause_started_meanwhile(): void {
+		$this->create_ordered_posts();
+		$this->create_ordered_posts( 'post' );
+		$stale = wp_cache_get( 'alloptions', 'options' );
+
+		$this->set_sortable( array( 'post' ) );
+		$this->restore_stale_cache( $stale );
+		start_pauses( array( 'post' ) );
+
+		$this->assertSame( array( 'sco_test_flat', 'post' ), array_keys( $this->stored_pauses() ) );
+	}
+
+	/**
+	 * An auto-draft is not a post yet: one opened before the pause with the highest ID
+	 * and saved for the first time during it goes first.
+	 */
+	public function test_auto_draft_opened_before_the_pause_and_saved_during_it_goes_first(): void {
+		$old        = $this->create_ordered_posts();
+		$auto_draft = $this->create_post( 'sco_test_flat', '2020-01-01 10:00:00', array( 'post_status' => 'auto-draft' ) );
+
+		$this->set_sortable( array( 'post' ) );
+		$this->assertLessThan( $auto_draft, get_paused_post_types()['sco_test_flat'] );
+		wp_update_post(
+			array(
+				'ID'          => $auto_draft,
+				'post_status' => 'publish',
+			)
+		);
+		$this->set_sortable( array( 'post', 'sco_test_flat' ) );
+
+		$this->assertSame( array( $auto_draft, $old['A'], $old['C'], $old['B'] ), $this->order() );
+	}
+
+	/**
+	 * On a site updated from a version without the option, the first request creates
+	 * it, autoloaded, so the next ones find it with no query of their own.
+	 */
+	public function test_missing_option_is_created_autoloaded(): void {
+		global $wpdb;
+
+		delete_option( PAUSES_OPTION );
+		$this->assertNull( get_option( PAUSES_OPTION, null ) );
+
+		end_pauses_of_sortable_post_types();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The test checks the stored row.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", PAUSES_OPTION ) );
+		$this->assertNotNull( $row );
+		$this->assertSame( array(), maybe_unserialize( $row->option_value ) );
+		$this->assertContains( $row->autoload, wp_autoload_values_to_autoload() );
 	}
 
 	/**

@@ -22,7 +22,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Option holding, for every post type in pause, the highest post ID when the pause started.
  *
  * Autoloaded, so checking for pauses to end costs no query on each request;
- * once written it stays, empty when no post type is in pause.
+ * once written it stays, empty when no post type is in pause. A site that
+ * lacks it (updated from a version without pauses) gets it on its first
+ * request, see end_pauses_of_sortable_post_types().
  */
 const PAUSES_OPTION = 'simple_content_order_paused_post_types';
 
@@ -46,6 +48,23 @@ function get_paused_post_types(): array {
 	}
 
 	return $valid;
+}
+
+/**
+ * Returns the post types in pause as stored, past the options cache.
+ *
+ * The cache holds the options as they were when the request started: a write
+ * meanwhile by another request (a pause ended, or started) is only seen in the
+ * database. Read with this right before changing the record.
+ *
+ * @return array<string, int> Highest post ID keyed by post type slug.
+ */
+function get_stored_paused_post_types(): array {
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( 'notoptions', 'options' );
+	wp_cache_delete( PAUSES_OPTION, 'options' );
+
+	return get_paused_post_types();
 }
 
 /**
@@ -77,7 +96,7 @@ function get_highest_post_id( string $post_type ): int {
  * @return void
  */
 function start_pauses( array $post_types ): void {
-	$recorded = get_paused_post_types();
+	$recorded = get_stored_paused_post_types();
 	$paused   = $recorded;
 
 	foreach ( array_intersect( get_initialized_post_types(), array_filter( $post_types, 'is_string' ) ) as $post_type ) {
@@ -124,8 +143,9 @@ function end_pause( string $post_type ): bool {
 	}
 
 	try {
-		// Read under the lock, so a request that ended the pause meanwhile is seen.
-		$paused = get_paused_post_types();
+		// Read from the database under the lock, so a request that ended this pause, or
+		// started another, meanwhile is seen: neither is redone nor lost.
+		$paused = get_stored_paused_post_types();
 		if ( ! isset( $paused[ $post_type ] ) ) {
 			return true;
 		}
@@ -199,11 +219,18 @@ function put_posts_above_id_first( string $post_type, int $highest_id ): bool {
  * loaded: the pause of a post type registered too late for the activation
  * (its plugin activated in the same bulk action, or not loaded at all) ends on
  * the first request that sees it ordinabile. With no pause recorded it costs
- * nothing: the option is autoloaded.
+ * nothing: the option is autoloaded. Where the option is missing it is created,
+ * so the following requests find it among the autoloaded options.
  *
  * @return void
  */
 function end_pauses_of_sortable_post_types(): void {
+	if ( null === get_option( PAUSES_OPTION, null ) ) {
+		// No option, no pause: nothing to end.
+		add_option( PAUSES_OPTION, array(), '', true );
+		return;
+	}
+
 	$paused = get_paused_post_types();
 	if ( ! $paused ) {
 		return;
@@ -245,16 +272,10 @@ add_action( 'update_option_' . SETTINGS_OPTION, __NAMESPACE__ . '\on_sortable_po
  * @return void
  */
 function on_activation( bool $network_wide = false ): void {
-	$end_pauses = static function (): void {
-		// Created now, so the check of every request finds it among the autoloaded options before any pause.
-		add_option( PAUSES_OPTION, array(), '', true );
-		end_pauses_of_sortable_post_types();
-	};
-
 	if ( $network_wide ) {
-		run_on_every_site( $end_pauses );
+		run_on_every_site( __NAMESPACE__ . '\end_pauses_of_sortable_post_types' );
 	} else {
-		$end_pauses();
+		end_pauses_of_sortable_post_types();
 	}
 }
 register_activation_hook( PLUGIN_FILE, __NAMESPACE__ . '\on_activation' );

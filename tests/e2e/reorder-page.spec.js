@@ -1,8 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts } = require( './utils/posts' );
+const { readOptions, restoreOptions } = require( './utils/options' );
+const { createPosts, deletePosts } = require( './utils/posts' );
+const { createUser, deleteUser } = require( './utils/users' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -16,23 +16,25 @@ const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-s
  * so the site's posts keep their menu_order.
  *
  * @param {string[]} postTypes
+ * @return {Promise<void>}
  */
 function setSortable( postTypes ) {
 	// Restoring the options after each test takes the post types out and starts a pausa
 	// dell'ordinamento: dropped, so the Books created as fixtures meanwhile are not moved first.
-	restoreOption( PAUSES_OPTION, null );
-	restoreOption( INITIALIZED_OPTION, SORTABLE );
-	restoreOption( OPTION, postTypes );
+	return restoreOptions( [
+		[ PAUSES_OPTION, null ],
+		[ INITIALIZED_OPTION, SORTABLE ],
+		[ OPTION, postTypes ],
+	] );
 }
 
 /**
- * Creates a Book with WP-CLI.
+ * Reads the options the tests change.
  *
- * @param {Record<string, string|number>} fields Post fields, e.g. post_title.
- * @return {number} Post ID.
+ * @return {Promise<Record<string, any>>} Stored values keyed by name.
  */
-function createBook( fields ) {
-	return createPost( 'sco_book', fields );
+function readSortingOptions() {
+	return readOptions( [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] );
 }
 
 /**
@@ -68,27 +70,19 @@ async function logIn( page, user, password ) {
 }
 
 test.describe( 'Pagina Ordina', () => {
-	/** @type {any} */
-	let sortable;
-	/** @type {any} */
-	let initialized;
-	/** @type {any} */
-	let pauses;
+	/** @type {Record<string, any>} */
+	let saved = {};
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
-		pauses = readOption( PAUSES_OPTION );
+	test.beforeAll( async () => {
+		saved = await readSortingOptions();
 	} );
 
-	test.beforeEach( () => {
-		setSortable( SORTABLE );
+	test.beforeEach( async () => {
+		await setSortable( SORTABLE );
 	} );
 
-	test.afterEach( () => {
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
-		restoreOption( PAUSES_OPTION, pauses );
+	test.afterEach( async () => {
+		await restoreOptions( Object.entries( saved ) );
 	} );
 
 	test( 'adds "Reorder" right after "All items" in the post type menu', async ( { page } ) => {
@@ -148,7 +142,7 @@ test.describe( 'Pagina Ordina', () => {
 	} );
 
 	test( 'adds no entry for a post type without a menu or not ordinabile', async ( { page } ) => {
-		setSortable( [ 'post', 'sco_note' ] );
+		await setSortable( [ 'post', 'sco_note' ] );
 		await page.goto( '/wp-admin/' );
 
 		await expect( page.locator( '#adminmenu a[href*="sortline-reorder-sco_note"]' ) ).toHaveCount( 0 );
@@ -166,22 +160,25 @@ test.describe( 'Pagina Ordina', () => {
 		/** @type {Record<string, number>} */
 		let books = {};
 
-		test.beforeEach( () => {
+		test.beforeEach( async () => {
 			// menu_order puts them in an order that is neither by date nor by title.
-			books = {
-				draft: createBook( { post_title: 'List draft', post_status: 'draft', menu_order: -300 } ),
-				published: createBook( { post_title: 'List published', post_status: 'publish', menu_order: -400 } ),
-				untitled: createBook( { post_title: '', post_status: 'publish', menu_order: -250 } ),
-				pending: createBook( { post_title: 'List pending', post_status: 'pending', menu_order: -200 } ),
-				private: createBook( { post_title: 'List private', post_status: 'private', menu_order: -100 } ),
-				future: createBook( { post_title: 'List future', post_status: 'future', post_date: '2035-01-01 10:00:00', menu_order: -50 } ),
-				trashed: createBook( { post_title: 'List trashed', post_status: 'trash', menu_order: -350 } ),
-				autoDraft: createBook( { post_title: 'List auto-draft', post_status: 'auto-draft', menu_order: -150 } ),
+			/** @type {Record<string, Record<string, string|number>>} */
+			const fields = {
+				draft: { post_title: 'List draft', post_status: 'draft', menu_order: -300 },
+				published: { post_title: 'List published', post_status: 'publish', menu_order: -400 },
+				untitled: { post_title: '', post_status: 'publish', menu_order: -250 },
+				pending: { post_title: 'List pending', post_status: 'pending', menu_order: -200 },
+				private: { post_title: 'List private', post_status: 'private', menu_order: -100 },
+				future: { post_title: 'List future', post_status: 'future', post_date: '2035-01-01 10:00:00', menu_order: -50 },
+				trashed: { post_title: 'List trashed', post_status: 'trash', menu_order: -350 },
+				autoDraft: { post_title: 'List auto-draft', post_status: 'auto-draft', menu_order: -150 },
 			};
+			const ids = await createPosts( 'sco_book', Object.values( fields ) );
+			books = Object.fromEntries( Object.keys( fields ).map( ( key, index ) => [ key, ids[ index ] ] ) );
 		} );
 
-		test.afterEach( () => {
-			deletePosts( Object.values( books ) );
+		test.afterEach( async () => {
+			await deletePosts( Object.values( books ) );
 		} );
 
 		test( 'shows every post but trash and auto-draft in the ordine manuale, with title, status, ID and Edit link', async ( {
@@ -234,17 +231,19 @@ test.describe( 'Pagina Ordina', () => {
 		/** @type {number[]} */
 		let ids = [];
 
-		test.beforeAll( () => {
-			ids = JSON.parse(
-				wpCli( [
-					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => ( ${ LONG } === $i ? str_repeat( 'A book with a title long enough to wrap ', 12 ) : 'Bulk book ' ) . $i, 'menu_order' => 1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => 1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
-				] )
+		test.beforeAll( async () => {
+			ids = await createPosts(
+				'sco_book',
+				Array.from( { length: COUNT }, ( _, i ) => ( {
+					post_title: ( LONG === i ? 'A book with a title long enough to wrap '.repeat( 12 ) : 'Bulk book ' ) + i,
+					post_status: 'publish',
+					menu_order: 1000000 + i,
+				} ) )
 			);
 		} );
 
-		test.afterAll( () => {
-			deletePosts( ids );
+		test.afterAll( async () => {
+			await deletePosts( ids );
 		} );
 
 		test( 'lists all of them on one page and stays fluid', async ( { page } ) => {
@@ -405,42 +404,23 @@ test.describe( 'Pagina Ordina for other roles', () => {
 		author: [ 'sco_e2e_reorder_author', 'sco-e2e-reorder-author-password' ],
 	};
 
-	/** @type {any} */
-	let sortable;
-	/** @type {any} */
-	let initialized;
-	/** @type {any} */
-	let pauses;
+	/** @type {Record<string, any>} */
+	let saved = {};
 
-	/**
-	 * Deletes the test users, if a previous interrupted run left them behind.
-	 */
-	function deleteUsers() {
-		for ( const [ user ] of Object.values( USERS ) ) {
-			try {
-				wpCli( [ 'user', 'delete', user, '--yes' ] );
-			} catch {
-				// The user does not exist.
-			}
-		}
-	}
-
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
-		pauses = readOption( PAUSES_OPTION );
-		setSortable( SORTABLE );
-		deleteUsers();
+	test.beforeAll( async () => {
+		saved = await readSortingOptions();
+		await setSortable( SORTABLE );
+		// Replaces users left behind by an interrupted run.
 		for ( const [ role, [ user, password ] ] of Object.entries( USERS ) ) {
-			wpCli( [ 'user', 'create', user, `${ user }@example.org`, `--role=${ role }`, `--user_pass=${ password }` ] );
+			await createUser( user, role, password );
 		}
 	} );
 
-	test.afterAll( () => {
-		deleteUsers();
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
-		restoreOption( PAUSES_OPTION, pauses );
+	test.afterAll( async () => {
+		for ( const [ user ] of Object.values( USERS ) ) {
+			await deleteUser( user );
+		}
+		await restoreOptions( Object.entries( saved ) );
 	} );
 
 	test.use( { storageState: { cookies: [], origins: [] } } );

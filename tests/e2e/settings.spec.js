@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
+const { readOption, readOptions, restoreOption, restoreOptions } = require( './utils/options' );
+const { createUser, deleteUser } = require( './utils/users' );
 
 const SETTINGS_URL = '/wp-admin/tools.php?page=sortline';
 const OPTION = 'sortline_post_types';
@@ -11,7 +11,7 @@ const CHECKBOXES = `#sortline-post-types input[type="checkbox"][name="${ OPTION 
 /**
  * Reads the saved post types ordinabili straight from the database.
  *
- * @return {string[]|null} Saved slugs, or null when the option does not exist.
+ * @return {Promise<string[]|null>} Saved slugs, or null when the option does not exist.
  */
 function savedPostTypes() {
 	return readOption( OPTION );
@@ -23,21 +23,22 @@ test.describe( 'Impostazioni di ordinamento', () => {
 	/** @type {string[]|null} */
 	let initialized;
 
-	test.beforeAll( () => {
-		initial = savedPostTypes();
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		( { [ OPTION ]: initial, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
-	test.beforeEach( () => {
+	test.beforeEach( async () => {
 		// Mark every listed post type as initialized, so saving here never rewrites
 		// menu_order of the site's posts (the afterEach puts the record back).
-		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book', 'sco_issue', 'sco_note' ] );
+		await restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book', 'sco_issue', 'sco_note' ] );
 	} );
 
-	test.afterEach( () => {
+	test.afterEach( async () => {
 		// Leave the options as they were before the suite.
-		restoreOption( OPTION, initial );
-		restoreOption( INITIALIZED_OPTION, initialized );
+		await restoreOptions( [
+			[ OPTION, initial ],
+			[ INITIALIZED_OPTION, initialized ],
+		] );
 	} );
 
 	test( 'is listed under Tools', async ( { page } ) => {
@@ -89,7 +90,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		await expect( page.locator( '#setting-error-settings_updated' ) ).toContainText( 'Settings saved.' );
 		await expect( page.locator( `${ CHECKBOXES }[value="sco_book"]` ) ).toBeChecked();
 		await expect( page.locator( `${ CHECKBOXES }[value="post"]` ) ).not.toBeChecked();
-		expect( savedPostTypes() ).toEqual( [ 'sco_book' ] );
+		expect( await savedPostTypes() ).toEqual( [ 'sco_book' ] );
 
 		await page.locator( `${ CHECKBOXES }[value="sco_book"]` ).uncheck();
 		await page.locator( `${ CHECKBOXES }[value="post"]` ).check();
@@ -97,14 +98,14 @@ test.describe( 'Impostazioni di ordinamento', () => {
 
 		await expect( page.locator( '#setting-error-settings_updated' ) ).toContainText( 'Settings saved.' );
 		await expect( page.locator( `${ CHECKBOXES }[value="sco_book"]` ) ).not.toBeChecked();
-		expect( savedPostTypes() ).toEqual( [ 'post' ] );
+		expect( await savedPostTypes() ).toEqual( [ 'post' ] );
 
 		await page.locator( `${ CHECKBOXES }[value="post"]` ).uncheck();
 		await page.locator( '#submit' ).click();
 
 		await expect( page.locator( '#setting-error-settings_updated' ) ).toContainText( 'Settings saved.' );
 		await expect( page.locator( `${ CHECKBOXES }:checked` ) ).toHaveCount( 0 );
-		expect( savedPostTypes() ).toEqual( [] );
+		expect( await savedPostTypes() ).toEqual( [] );
 	} );
 
 	test( 'saves only slugs from the allowed list', async ( { page } ) => {
@@ -124,7 +125,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		await page.locator( '#submit' ).click();
 
 		await expect( page.locator( '#setting-error-settings_updated' ) ).toContainText( 'Settings saved.' );
-		expect( savedPostTypes() ).toEqual( [ 'sco_book' ] );
+		expect( await savedPostTypes() ).toEqual( [ 'sco_book' ] );
 	} );
 
 	test( 'rejects a save without a valid nonce', async ( { page } ) => {
@@ -141,7 +142,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 
 		expect( ( await response ).status() ).toBe( 403 );
 		await expect( page.locator( 'body' ) ).toContainText( 'The link you followed has expired.' );
-		expect( savedPostTypes() ).toEqual( initial );
+		expect( await savedPostTypes() ).toEqual( initial );
 	} );
 } );
 
@@ -149,24 +150,13 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 	const USER = 'sco_e2e_editor';
 	const PASSWORD = 'sco-e2e-editor-password';
 
-	/**
-	 * Deletes the test user, if a previous interrupted run left it behind.
-	 */
-	function deleteUser() {
-		try {
-			wpCli( [ 'user', 'delete', USER, '--yes' ] );
-		} catch {
-			// The user does not exist.
-		}
-	}
-
-	test.beforeAll( () => {
-		deleteUser();
-		wpCli( [ 'user', 'create', USER, `${ USER }@example.org`, '--role=editor', `--user_pass=${ PASSWORD }` ] );
+	test.beforeAll( async () => {
+		// Replaces a user left behind by an interrupted run.
+		await createUser( USER, 'editor', PASSWORD );
 	} );
 
-	test.afterAll( () => {
-		deleteUser();
+	test.afterAll( async () => {
+		await deleteUser( USER );
 	} );
 
 	test.use( { storageState: { cookies: [], origins: [] } } );
@@ -190,7 +180,7 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 	} );
 
 	test( 'does not let an editor save the option', async ( { page } ) => {
-		const initial = savedPostTypes();
+		const initial = await savedPostTypes();
 
 		const response = await page.request.post( '/wp-admin/options.php', {
 			form: {
@@ -204,6 +194,6 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 		// options.php checks the capability before the nonce.
 		expect( response.status() ).toBe( 403 );
 		expect( await response.text() ).toContain( 'Sorry, you are not allowed to manage options for this site.' );
-		expect( savedPostTypes() ).toEqual( initial );
+		expect( await savedPostTypes() ).toEqual( initial );
 	} );
 } );

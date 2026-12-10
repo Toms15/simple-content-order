@@ -1,8 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { wpCli } = require( './utils/wp-cli' );
-const { deletePosts } = require( './utils/posts' );
+const { readOptions, restoreOptions } = require( './utils/options' );
+const { createPosts, deletePosts } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -59,25 +58,26 @@ test.describe( 'Pagina Ordina: layout', () => {
 	/** @type {number[]} */
 	let books = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
-		// First in the list, ahead of the site's other Books; in one go, as WP-CLI is slow to start.
-		books = JSON.parse(
-			wpCli( [
-				'eval',
-				`global $wpdb; $ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $id = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Layout book ' . $i ) ); $wpdb->update( $wpdb->posts, array( 'menu_order' => -10000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); $ids[] = $id; } echo wp_json_encode( $ids );`,
-			] )
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
+		await restoreOptions( [
+			[ INITIALIZED_OPTION, SORTABLE ],
+			[ OPTION, SORTABLE ],
+		] );
+		// First in the list, ahead of the site's other Books.
+		books = await createPosts(
+			'sco_book',
+			Array.from( { length: COUNT }, ( _, i ) => ( { post_title: `Layout book ${ i }`, post_status: 'publish', menu_order: -10000 + i } ) )
 		);
 	} );
 
-	test.afterAll( () => {
-		deletePosts( books );
+	test.afterAll( async () => {
+		await deletePosts( books );
 		books = [];
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+		await restoreOptions( [
+			[ OPTION, sortable ],
+			[ INITIALIZED_OPTION, initialized ],
+		] );
 	} );
 
 	test.describe( 'the rows', () => {

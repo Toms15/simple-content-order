@@ -53,17 +53,17 @@ test.describe( "Pausa dell'ordinamento", () => {
 	/** @type {number[]} */
 	let created = [];
 
-	test.beforeAll( () => {
+	test.beforeAll( async () => {
 		for ( const name of [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] ) {
-			options[ name ] = readOption( name );
+			options[ name ] = await readOption( name );
 		}
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, [ 'sco_book' ] );
-		restoreOption( OPTION, [ 'sco_book' ] );
-		restoreOption( PAUSES_OPTION, null );
-		books = readMenuOrders( 'sco_book' );
+	test.beforeEach( async () => {
+		await restoreOption( INITIALIZED_OPTION, [ 'sco_book' ] );
+		await restoreOption( OPTION, [ 'sco_book' ] );
+		await restoreOption( PAUSES_OPTION, null );
+		books = await readMenuOrders( 'sco_book' );
 		created = [];
 	} );
 
@@ -73,37 +73,37 @@ test.describe( "Pausa dell'ordinamento", () => {
 		if ( await activate.count() ) {
 			await activate.click();
 		}
-		deletePosts( created );
-		restoreMenuOrders( books );
+		await deletePosts( created );
+		await restoreMenuOrders( books );
 	} );
 
-	test.afterAll( () => {
+	test.afterAll( async () => {
 		for ( const [ name, value ] of Object.entries( options ) ) {
-			restoreOption( name, value );
+			await restoreOption( name, value );
 		}
 	} );
 
 	test( 'posts created while the plugin is inactive go first when it is activated again', async ( { page } ) => {
-		const before = createPost( 'sco_book', { post_title: 'Before the pause', post_status: 'publish' } );
+		const before = await createPost( 'sco_book', { post_title: 'Before the pause', post_status: 'publish' } );
 		created.push( before );
 		const order = await listedBooks( page );
 		expect( order[ 0 ] ).toBe( before );
 
 		await togglePlugin( page, 'deactivate' );
-		const older = createPost( 'sco_book', { post_title: 'Created while inactive, older', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
-		const newer = createPost( 'sco_book', { post_title: 'Created while inactive, newer', post_status: 'publish' } );
+		const older = await createPost( 'sco_book', { post_title: 'Created while inactive, older', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
+		const newer = await createPost( 'sco_book', { post_title: 'Created while inactive, newer', post_status: 'publish' } );
 		created.push( older, newer );
 		await togglePlugin( page, 'activate' );
 
 		expect( await listedBooks( page ) ).toEqual( [ newer, older, ...order ] );
-		expect( readOption( PAUSES_OPTION ) ).toEqual( [] );
+		expect( await readOption( PAUSES_OPTION ) ).toEqual( [] );
 	} );
 
 	test( 'posts created while the post type is out of the settings go first when it is ticked again', async ( { page } ) => {
 		const order = await listedBooks( page );
 
 		await setBooksSortable( page, false );
-		const during = createPost( 'sco_book', { post_title: 'Created while out of the settings', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
+		const during = await createPost( 'sco_book', { post_title: 'Created while out of the settings', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
 		created.push( during );
 		await setBooksSortable( page, true );
 

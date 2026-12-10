@@ -1,8 +1,9 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders, setMenuOrder } = require( './utils/posts' );
-const { wpCli } = require( './utils/wp-cli' );
+const { runFixture } = require( './utils/fixtures' );
+const { readOptions, restoreOptions } = require( './utils/options' );
+const { createPost, createPosts, deletePosts, postField, readMenuOrders, restoreMenuOrders, setMenuOrder } = require( './utils/posts' );
+const { createUser, deleteUser } = require( './utils/users' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -27,15 +28,17 @@ async function listedIds( page ) {
  * Reads, from the database, the Books the Pagina Ordina lists in the order of
  * the first enabling: publication date, newest first, then highest ID first.
  *
- * @return {number[]} Post IDs, first to last.
+ * @return {Promise<number[]>} Post IDs, first to last.
  */
 function booksByDate() {
-	return JSON.parse(
-		wpCli( [
-			'eval',
-			"echo wp_json_encode( array_map( 'intval', get_posts( array( 'post_type' => 'sco_book', 'post_status' => array_values( array_diff( get_post_stati(), array( 'trash', 'auto-draft' ) ) ), 'posts_per_page' => -1, 'orderby' => array( 'date' => 'DESC', 'ID' => 'DESC' ), 'fields' => 'ids' ) ) ) );",
-		] )
-	);
+	return runFixture( 'query_post_ids', {
+		args: {
+			post_type: 'sco_book',
+			post_status_except: [ 'trash', 'auto-draft' ],
+			posts_per_page: -1,
+			orderby: { date: 'DESC', ID: 'DESC' },
+		},
+	} );
 }
 
 /**
@@ -43,17 +46,18 @@ function booksByDate() {
  * first in the list ahead of the site's other Books. Two of them share the
  * same moment, so only their ID tells them apart.
  *
- * @return {number[]} Post IDs, in the ordine manuale.
+ * @return {Promise<number[]>} Post IDs, in the ordine manuale.
  */
 function createScrambledBooks() {
 	const dates = [ '2001-01-01 09:00:00', '2002-02-02 09:00:00', '2003-03-03 09:00:00', '2003-03-03 09:00:00' ];
-	return dates.map( ( date, index ) =>
-		createPost( 'sco_book', {
+	return createPosts(
+		'sco_book',
+		dates.map( ( date, index ) => ( {
 			post_title: `Reset ${ [ 'Alpha', 'Bravo', 'Charlie', 'Delta' ][ index ] }`,
 			post_status: index === 1 ? 'draft' : 'publish',
 			post_date: date,
 			menu_order: -400 + index * 100,
-		} )
+		} ) )
 	);
 }
 
@@ -132,28 +136,31 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	/** @type {number[]} */
 	let books = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
+	test.beforeEach( async () => {
+		await restoreOptions( [
+			[ INITIALIZED_OPTION, SORTABLE ],
+			[ OPTION, SORTABLE ],
+		] );
 		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = readMenuOrders( 'sco_book' );
+		menuOrders = await readMenuOrders( 'sco_book' );
 		books = [];
 	} );
 
-	test.afterEach( () => {
-		deletePosts( books );
-		restoreMenuOrders( menuOrders );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+	test.afterEach( async () => {
+		await deletePosts( books );
+		await restoreMenuOrders( menuOrders );
+		await restoreOptions( [
+			[ OPTION, sortable ],
+			[ INITIALIZED_OPTION, initialized ],
+		] );
 	} );
 
 	test( 'sits below "Save order", apart and quieter, enabled', async ( { page } ) => {
-		books = [ createPost( 'sco_book', { post_title: 'Reset Lone', post_status: 'publish' } ) ];
+		books = [ await createPost( 'sco_book', { post_title: 'Reset Lone', post_status: 'publish' } ) ];
 		await page.goto( BOOKS_URL );
 
 		const reset = resetButton( page );
@@ -170,7 +177,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test( 'reorders the list by publication date, newest first, then highest ID first, only in the page', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		const [ alpha, bravo, charlie, delta ] = books;
 		/** @type {string[]} */
 		const requests = [];
@@ -182,19 +189,19 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 
 		await page.goto( BOOKS_URL );
 		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( books );
-		const stored = readMenuOrders( 'sco_book' );
+		const stored = await readMenuOrders( 'sco_book' );
 
 		await resetButton( page ).click();
 
 		// The same rule as the first enabling, over every listed Book.
-		const expected = booksByDate();
+		const expected = await booksByDate();
 		expect( await listedIds( page ) ).toEqual( expected );
 		// Delta and Charlie share the moment: the higher ID first. Bravo, a draft, by its date too.
 		expect( expected.filter( ( id ) => books.includes( id ) ) ).toEqual( [ delta, charlie, bravo, alpha ] );
 
 		// Nothing sent, nothing stored.
 		expect( requests.filter( ( body ) => body.includes( SAVE_ACTION ) ) ).toHaveLength( 0 );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( stored );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( stored );
 
 		// Every row carries what the rule needs.
 		const dates = await page.locator( ROWS ).evaluateAll( ( items ) => items.map( ( item ) => item.getAttribute( 'data-date' ) ) );
@@ -202,7 +209,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test( 'asks nothing, moves the disabled buttons to the new ends and enables "Save order" only if the order changed', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		const [ alpha ] = books;
 		/** @type {string[]} */
 		const dialogs = [];
@@ -215,7 +222,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		await expect( saveButton( page ) ).toBeDisabled();
 
 		await resetButton( page ).click();
-		const expected = booksByDate();
+		const expected = await booksByDate();
 		expect( await listedIds( page ) ).toEqual( expected );
 		expect( dialogs ).toEqual( [] );
 		await expect( saveButton( page ) ).toBeEnabled();
@@ -248,7 +255,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test( 'announces what it did and keeps the focus on the button', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		await page.goto( BOOKS_URL );
 		await recordAnnouncements( page );
 
@@ -256,7 +263,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		const reset = resetButton( page );
 		await reset.focus();
 		await page.keyboard.press( 'Enter' );
-		expect( await listedIds( page ) ).toEqual( booksByDate() );
+		expect( await listedIds( page ) ).toEqual( await booksByDate() );
 		await expect( reset ).toBeFocused();
 		expect( await announcements( page ) ).toEqual( [ 'Order reset to publication date. Save to confirm it.' ] );
 		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText( 'Order reset to publication date. Save to confirm it.' );
@@ -273,7 +280,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test( 'is saved by "Save order" as any other order: positions from 0, state checked', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		/** @type {URLSearchParams[]} */
 		const saves = [];
 		page.on( 'request', ( request ) => {
@@ -286,7 +293,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		await page.goto( BOOKS_URL );
 		const state = await page.locator( '#sortline-list' ).getAttribute( 'data-state' );
 		await resetButton( page ).click();
-		const expected = booksByDate();
+		const expected = await booksByDate();
 		await saveButton( page ).click();
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		await expect( saveButton( page ) ).toBeDisabled();
@@ -297,7 +304,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		expect( saves[ 0 ].get( 'order' ) ).toBe( expected.join( ',' ) );
 		expect( saves[ 0 ].get( 'state' ) ).toBe( state );
 
-		const stored = readMenuOrders( 'sco_book' );
+		const stored = await readMenuOrders( 'sco_book' );
 		expect( expected.map( ( id ) => stored[ id ] ) ).toEqual( expected.map( ( id, index ) => index ) );
 
 		await page.goto( BOOKS_URL );
@@ -305,13 +312,13 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test( 'is refused at save time if the order changed since the page was opened', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		const [ alpha ] = books;
 		await page.goto( BOOKS_URL );
 
 		// Someone else changes the order meanwhile.
-		setMenuOrder( alpha, 7 );
-		const stored = readMenuOrders( 'sco_book' );
+		await setMenuOrder( alpha, 7 );
+		const stored = await readMenuOrders( 'sco_book' );
 
 		await resetButton( page ).click();
 		const response = page.waitForResponse( ( res ) => res.url().includes( 'admin-ajax.php' ) );
@@ -319,18 +326,18 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		expect( ( await response ).status() ).toBe( 409 );
 		await expect( page.locator( '#sortline-notice' ) ).toContainText( 'The order has changed since this page was opened.' );
 		await expect( saveButton( page ) ).toBeDisabled();
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( stored );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( stored );
 
 		// The way back stays: "Reset order" still works on the page.
 		await expect( resetButton( page ) ).toBeEnabled();
 	} );
 
 	test( 'leaves the trashed posts, which the list does not show, untouched', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		// Newer than every other Book: by publication date it would come first, were it listed.
-		const trashed = createPost( 'sco_book', { post_title: 'Reset Trashed', post_status: 'publish', post_date: '2099-01-01 09:00:00', menu_order: 42 } );
+		const trashed = await createPost( 'sco_book', { post_title: 'Reset Trashed', post_status: 'publish', post_date: '2099-01-01 09:00:00', menu_order: 42 } );
 		books.push( trashed );
-		wpCli( [ 'eval', `wp_trash_post( ${ trashed } );` ] );
+		await runFixture( 'trash_post', { id: trashed } );
 
 		await page.goto( BOOKS_URL );
 		await expect( page.locator( `${ ROWS }[data-id="${ trashed }"]` ) ).toHaveCount( 0 );
@@ -339,12 +346,12 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		await saveButton( page ).click();
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 
-		expect( readMenuOrders( 'sco_book' )[ trashed ] ).toBe( 42 );
-		expect( wpCli( [ 'post', 'get', String( trashed ), '--field=post_status' ] ) ).toBe( 'trash' );
+		expect( ( await readMenuOrders( 'sco_book' ) )[ trashed ] ).toBe( 42 );
+		expect( await postField( trashed, 'post_status' ) ).toBe( 'trash' );
 	} );
 
 	test( 'with the list already in that order, changes nothing and leaves "Save order" off', async ( { page } ) => {
-		books = createScrambledBooks();
+		books = await createScrambledBooks();
 		await page.goto( BOOKS_URL );
 		// Reset and saved: the stored order is now the one by publication date.
 		await resetButton( page ).click();
@@ -370,32 +377,24 @@ test.describe( 'Pagina Ordina: "Reset order" for other roles', () => {
 	/** @type {number[]} */
 	let books = [];
 
-	/**
-	 * Deletes the test user, if a previous interrupted run left it behind.
-	 */
-	function deleteUser() {
-		try {
-			wpCli( [ 'user', 'delete', EDITOR[ 0 ], '--yes' ] );
-		} catch {
-			// The user does not exist.
-		}
-	}
-
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
-		deleteUser();
-		wpCli( [ 'user', 'create', EDITOR[ 0 ], `${ EDITOR[ 0 ] }@example.org`, '--role=editor', `--user_pass=${ EDITOR[ 1 ] }` ] );
-		books = [ createPost( 'sco_book', { post_title: 'Reset Editor', post_status: 'publish' } ) ];
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
+		await restoreOptions( [
+			[ INITIALIZED_OPTION, SORTABLE ],
+			[ OPTION, SORTABLE ],
+		] );
+		// Replaces a user left behind by an interrupted run.
+		await createUser( EDITOR[ 0 ], 'editor', EDITOR[ 1 ] );
+		books = [ await createPost( 'sco_book', { post_title: 'Reset Editor', post_status: 'publish' } ) ];
 	} );
 
-	test.afterAll( () => {
-		deletePosts( books );
-		deleteUser();
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+	test.afterAll( async () => {
+		await deletePosts( books );
+		await deleteUser( EDITOR[ 0 ] );
+		await restoreOptions( [
+			[ OPTION, sortable ],
+			[ INITIALIZED_OPTION, initialized ],
+		] );
 	} );
 
 	test.use( { storageState: { cookies: [], origins: [] } } );

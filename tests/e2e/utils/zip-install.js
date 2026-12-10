@@ -2,7 +2,7 @@
 const { execFileSync } = require( 'node:child_process' );
 const path = require( 'node:path' );
 const { expect } = require( '@playwright/test' );
-const { wpCli } = require( './wp-cli' );
+const { restoreOption } = require( './options' );
 
 const ROOT = path.resolve( __dirname, '../../..' );
 const BUILD_DIR = path.join( ROOT, 'build/sortline' );
@@ -24,21 +24,31 @@ function build( args = [] ) {
 }
 
 /**
+ * Runs a shell script in the wp-env `cli` container, where `wp` is WP-CLI.
+ *
+ * Activating and deactivating the plugin under test, and removing a plugin folder,
+ * stay with WP-CLI: done from a web request, the plugin being switched would already
+ * be loaded in that request. Each caller does all its steps in one container run.
+ *
+ * @param {string} script Shell commands.
+ */
+function cliScript( script ) {
+	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'sh', '-c', script ], { stdio: 'pipe' } );
+}
+
+/**
  * Removes the copy installed from the zip and leaves the working copy as the active plugin,
  * as the other suites expect. Call it before each test too, so an interrupted run can't leave
  * a folder behind that makes the next upload fail with "Destination folder already exists".
+ *
+ * @return {Promise<void>}
  */
-function removeZipInstall() {
-	wpCli( [ 'option', 'delete', ZIP_INSTALL_OPTION ] );
-	try {
-		wpCli( [ 'plugin', 'deactivate', ZIP_INSTALL_DIR ] );
-	} catch {
-		// Not installed or not active.
-	}
-	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'rm', '-rf', `wp-content/plugins/${ ZIP_INSTALL_DIR }` ], {
-		stdio: 'pipe',
-	} );
-	wpCli( [ 'plugin', 'activate', 'sortline' ] );
+async function removeZipInstall() {
+	await restoreOption( ZIP_INSTALL_OPTION, null );
+	// Deactivating fails when the copy is not installed or not active: that is fine.
+	cliScript(
+		`wp plugin deactivate ${ ZIP_INSTALL_DIR } >/dev/null 2>&1; rm -rf wp-content/plugins/${ ZIP_INSTALL_DIR } && wp plugin activate sortline`
+	);
 }
 
 /**
@@ -48,8 +58,8 @@ function removeZipInstall() {
  * @param {import('@playwright/test').Page} page
  */
 async function installZipThroughAdmin( page ) {
-	wpCli( [ 'plugin', 'deactivate', 'sortline' ] );
-	wpCli( [ 'option', 'update', ZIP_INSTALL_OPTION, ZIP_INSTALL_DIR ] );
+	cliScript( 'wp plugin deactivate sortline' );
+	await restoreOption( ZIP_INSTALL_OPTION, ZIP_INSTALL_DIR );
 
 	await page.goto( '/wp-admin/plugin-install.php' );
 	await page.locator( '.upload-view-toggle' ).click();

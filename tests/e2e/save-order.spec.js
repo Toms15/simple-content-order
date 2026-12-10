@@ -1,8 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { readOption, readOptions, restoreOption, restoreOptions } = require( './utils/options' );
+const { createPost, createPosts, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 const { drag } = require( './utils/drag' );
 
 const OPTION = 'sortline_post_types';
@@ -44,51 +43,50 @@ function recordSaveRequests( page ) {
 }
 
 test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
-	/** @type {any} */
-	let sortable;
-	/** @type {any} */
-	let initialized;
-	/** @type {any} */
-	let pauses;
+	/** @type {Record<string, any>} */
+	let saved = {};
 	/** @type {Record<string, number>} */
 	let menuOrders;
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
-		pauses = readOption( PAUSES_OPTION );
+	test.beforeAll( async () => {
+		saved = await readOptions( [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] );
 	} );
 
-	test.beforeEach( () => {
+	test.beforeEach( async () => {
 		// Restoring the options after each test takes the post types out and starts a pausa
 		// dell'ordinamento: dropped, so the Books created as fixtures meanwhile are not moved first.
-		restoreOption( PAUSES_OPTION, null );
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
+		await restoreOptions( [
+			[ PAUSES_OPTION, null ],
+			[ INITIALIZED_OPTION, SORTABLE ],
+			[ OPTION, SORTABLE ],
+		] );
 		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = readMenuOrders( 'sco_book' );
+		menuOrders = await readMenuOrders( 'sco_book' );
 	} );
 
-	test.afterEach( () => {
-		restoreMenuOrders( menuOrders );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
-		restoreOption( PAUSES_OPTION, pauses );
+	test.afterEach( async () => {
+		await restoreMenuOrders( menuOrders );
+		await restoreOptions( Object.entries( saved ) );
 	} );
 
 	test.describe( 'with a few posts', () => {
 		/** @type {number[]} */
 		let books = [];
 
-		test.beforeEach( () => {
+		test.beforeEach( async () => {
 			// First in the list, ahead of the site's other Books.
-			books = [ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) =>
-				createPost( 'sco_book', { post_title: `Drag ${ title }`, post_status: 'publish', menu_order: -400 + index * 100 } )
+			books = await createPosts(
+				'sco_book',
+				[ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) => ( {
+					post_title: `Drag ${ title }`,
+					post_status: 'publish',
+					menu_order: -400 + index * 100,
+				} ) )
 			);
 		} );
 
-		test.afterEach( () => {
-			deletePosts( books );
+		test.afterEach( async () => {
+			await deletePosts( books );
 		} );
 
 		test( 'reorders rows with drag and drop and saves only on "Save order"', async ( { page } ) => {
@@ -108,7 +106,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 
 			// Nothing has been sent yet.
 			expect( requests ).toHaveLength( 0 );
-			expect( readMenuOrders( 'sco_book' )[ delta ] ).toBe( -100 );
+			expect( ( await readMenuOrders( 'sco_book' ) )[ delta ] ).toBe( -100 );
 			await expect( save ).toBeEnabled();
 
 			const response = page.waitForResponse( ( r ) => r.url().includes( 'admin-ajax.php' ) && r.request().method() === 'POST' );
@@ -123,7 +121,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			await expect( save ).toBeDisabled();
 
 			// The whole list was sent: its first rows got menu_order 0 to 3.
-			const stored = readMenuOrders( 'sco_book' );
+			const stored = await readMenuOrders( 'sco_book' );
 			expect( expected.map( ( id ) => stored[ id ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 			// After a reload the list shows the saved order.
@@ -183,7 +181,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			await expect( notice ).toHaveClass( /notice-error/ );
 			expect( ( await listedIds( page ) ).slice( 0, 2 ) ).toEqual( [ delta, alpha ] );
 			await expect( page.getByRole( 'button', { name: 'Save order' } ) ).toBeEnabled();
-			expect( readMenuOrders( 'sco_book' )[ delta ] ).toBe( -100 );
+			expect( ( await readMenuOrders( 'sco_book' ) )[ delta ] ).toBe( -100 );
 		} );
 
 		test( 'a failed write answers 500, changes no post and keeps the changes on screen', async ( { page } ) => {
@@ -191,25 +189,25 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			await page.goto( BOOKS_URL );
 			await drag( page, page.locator( `${ ROWS }[data-id="${ delta }"]` ), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'before' );
 
-			wpCli( [ 'option', 'update', BREAK_SAVE_OPTION, '1' ] );
+			await restoreOption( BREAK_SAVE_OPTION, '1' );
 			try {
 				const response = page.waitForResponse( ( r ) => r.url().includes( 'admin-ajax.php' ) && r.request().method() === 'POST' );
 				await page.getByRole( 'button', { name: 'Save order' } ).click();
 				expect( ( await response ).status() ).toBe( 500 );
 			} finally {
-				wpCli( [ 'option', 'delete', BREAK_SAVE_OPTION ] );
+				await restoreOption( BREAK_SAVE_OPTION, null );
 			}
 
 			await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'The order could not be saved. Please try again.' );
 			expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( [ delta, alpha, bravo, charlie ] );
-			const stored = readMenuOrders( 'sco_book' );
+			const stored = await readMenuOrders( 'sco_book' );
 			expect( books.map( ( id ) => stored[ id ] ) ).toEqual( [ -400, -300, -200, -100 ] );
-			expect( readOption( INITIALIZED_OPTION ) ).toEqual( SORTABLE );
+			expect( await readOption( INITIALIZED_OPTION ) ).toEqual( SORTABLE );
 		} );
 
 		test( 'the request checks the nonce and accepts only posts of the post type', async ( { page } ) => {
 			const [ alpha, bravo ] = books;
-			const post = createPost( 'post', { post_title: 'Not a book', menu_order: 7 } );
+			const post = await createPost( 'post', { post_title: 'Not a book', menu_order: 7 } );
 			try {
 				await page.goto( BOOKS_URL );
 				const nonce = await page.locator( '#sortline-list' ).getAttribute( 'data-nonce' );
@@ -233,11 +231,11 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 				expect( foreign.status() ).toBe( 400 );
 				expect( ( await foreign.json() ).success ).toBe( false );
 
-				const stored = readMenuOrders( 'sco_book' );
+				const stored = await readMenuOrders( 'sco_book' );
 				expect( [ stored[ alpha ], stored[ bravo ] ] ).toEqual( [ -400, -300 ] );
-				expect( readMenuOrders( 'post' )[ post ] ).toBe( 7 );
+				expect( ( await readMenuOrders( 'post' ) )[ post ] ).toBe( 7 );
 			} finally {
-				deletePosts( [ post ] );
+				await deletePosts( [ post ] );
 			}
 		} );
 	} );
@@ -247,19 +245,17 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 		/** @type {number[]} */
 		let ids = [];
 
-		test.beforeAll( () => {
+		test.beforeAll( async () => {
 			// Ahead of the site's other Books, in an order no save has written yet. Written after
 			// the insert: a new Book of a sortable post type would go to the top.
-			ids = JSON.parse(
-				wpCli( [
-					'eval',
-					`$ids = array(); for ( $i = 0; $i < ${ COUNT }; $i++ ) { $ids[] = wp_insert_post( array( 'post_type' => 'sco_book', 'post_status' => 'publish', 'post_title' => 'Bulk drag ' . $i, 'menu_order' => -1000000 + $i ) ); } global $wpdb; foreach ( $ids as $i => $id ) { $wpdb->update( $wpdb->posts, array( 'menu_order' => -1000000 + $i ), array( 'ID' => $id ) ); clean_post_cache( $id ); } echo wp_json_encode( $ids );`,
-				] )
+			ids = await createPosts(
+				'sco_book',
+				Array.from( { length: COUNT }, ( _, i ) => ( { post_title: `Bulk drag ${ i }`, post_status: 'publish', menu_order: -1000000 + i } ) )
 			);
 		} );
 
-		test.afterAll( () => {
-			deletePosts( ids );
+		test.afterAll( async () => {
+			await deletePosts( ids );
 		} );
 
 		test( 'drag and drop and saving stay fluid', async ( { page } ) => {

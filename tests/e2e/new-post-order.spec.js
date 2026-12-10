@@ -1,8 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
 const { readOption, restoreOption } = require( './utils/options' );
-const { wpCli } = require( './utils/wp-cli' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { createPost, deletePosts, postField, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -15,10 +14,10 @@ const ROWS = '#sortline-list > li.sortline-item';
  * Reads the stored status of a post.
  *
  * @param {number} id Post ID.
- * @return {string} Post status.
+ * @return {Promise<string>} Post status.
  */
 function postStatus( id ) {
-	return wpCli( [ 'post', 'get', String( id ), '--field=post_status' ] );
+	return postField( id, 'post_status' );
 }
 
 /**
@@ -50,35 +49,35 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 	/** @type {number[]} */
 	let created = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		sortable = await readOption( OPTION );
+		initialized = await readOption( INITIALIZED_OPTION );
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
-		books = readMenuOrders( 'sco_book' );
-		posts = readMenuOrders( 'post' );
+	test.beforeEach( async () => {
+		await restoreOption( INITIALIZED_OPTION, SORTABLE );
+		await restoreOption( OPTION, SORTABLE );
+		books = await readMenuOrders( 'sco_book' );
+		posts = await readMenuOrders( 'post' );
 		created = [];
 	} );
 
-	test.afterEach( () => {
-		deletePosts( created );
-		restoreMenuOrders( books );
-		restoreMenuOrders( posts );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
-		restoreOption( ISSUES_IN_BLOCK_EDITOR_OPTION, null );
+	test.afterEach( async () => {
+		await deletePosts( created );
+		await restoreMenuOrders( books );
+		await restoreMenuOrders( posts );
+		await restoreOption( OPTION, sortable );
+		await restoreOption( INITIALIZED_OPTION, initialized );
+		await restoreOption( ISSUES_IN_BLOCK_EDITOR_OPTION, null );
 	} );
 
 	test( 'a Book published in the classic editor comes first; the others keep their order', async ( { page } ) => {
 		created.push(
-			createPost( 'sco_book', { post_title: 'New first Alpha', post_status: 'publish', menu_order: -1000 } ),
-			createPost( 'sco_book', { post_title: 'New first Bravo', post_status: 'draft', menu_order: -900 } )
+			await createPost( 'sco_book', { post_title: 'New first Alpha', post_status: 'publish', menu_order: -1000 } ),
+			await createPost( 'sco_book', { post_title: 'New first Bravo', post_status: 'draft', menu_order: -900 } )
 		);
 		const before = await listedIds( page, 'sco_book' );
-		const ordersBefore = readMenuOrders( 'sco_book' );
+		const ordersBefore = await readMenuOrders( 'sco_book' );
 
 		await page.goto( '/wp-admin/post-new.php?post_type=sco_book' );
 		await page.locator( '#title' ).fill( 'New first from the editor' );
@@ -93,14 +92,14 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 		await expect( page.locator( '#message' ) ).toContainText( 'Post updated.' );
 
 		expect( await listedIds( page, 'sco_book' ) ).toEqual( [ id, ...before ] );
-		const { [ id ]: placed, ...ordersAfter } = readMenuOrders( 'sco_book' );
+		const { [ id ]: placed, ...ordersAfter } = await readMenuOrders( 'sco_book' );
 		expect( placed ).toBe( -1001 );
 		expect( ordersAfter ).toEqual( ordersBefore );
 	} );
 
 	test( 'a Book autosaved, then published, in the classic editor with an Order field comes first', async ( { page } ) => {
 		// Below 0, so a post published with the 0 of the Order field would not come first.
-		created.push( createPost( 'sco_book', { post_title: 'New first Delta', post_status: 'publish', menu_order: -1000 } ) );
+		created.push( await createPost( 'sco_book', { post_title: 'New first Delta', post_status: 'publish', menu_order: -1000 } ) );
 		const before = await listedIds( page, 'sco_book' );
 
 		await page.goto( '/wp-admin/post-new.php?post_type=sco_book' );
@@ -112,7 +111,7 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 		await page.locator( '#title' ).fill( 'New first autosaved' );
 		await page.locator( '#title' ).blur();
 		await expect.poll( () => postStatus( id ), { timeout: 15_000 } ).toBe( 'draft' );
-		expect( readMenuOrders( 'sco_book' )[ id ] ).toBe( -1001 );
+		expect( ( await readMenuOrders( 'sco_book' ) )[ id ] ).toBe( -1001 );
 
 		// The form still holds the Order field drawn on the auto-draft.
 		await expect( page.locator( 'input[name="menu_order"]' ) ).toHaveValue( '0' );
@@ -120,13 +119,13 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 		await expect( page.locator( '#message' ) ).toContainText( 'Post published.' );
 
 		expect( await listedIds( page, 'sco_book' ) ).toEqual( [ id, ...before ] );
-		expect( readMenuOrders( 'sco_book' )[ id ] ).toBe( -1001 );
+		expect( ( await readMenuOrders( 'sco_book' ) )[ id ] ).toBe( -1001 );
 	} );
 
 	test( 'an Issue autosaved, then published, in the block editor with an Order field comes first', async ( { page } ) => {
 		// Posts have no Order field in the block editor: the REST API never gives them menu_order.
-		restoreOption( ISSUES_IN_BLOCK_EDITOR_OPTION, '1' );
-		created.push( createPost( 'sco_issue', { post_title: 'New first Echo', post_status: 'publish', menu_order: -1000 } ) );
+		await restoreOption( ISSUES_IN_BLOCK_EDITOR_OPTION, '1' );
+		created.push( await createPost( 'sco_issue', { post_title: 'New first Echo', post_status: 'publish', menu_order: -1000 } ) );
 		const before = await listedIds( page, 'sco_issue' );
 
 		await page.goto( '/wp-admin/post-new.php?post_type=sco_issue' );
@@ -145,21 +144,21 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 		expect( shownOrder ).toBe( 0 );
 
 		await page.evaluate( () => window.wp.data.dispatch( 'core/editor' ).autosave() );
-		expect( postStatus( id ) ).toBe( 'draft' );
+		expect( await postStatus( id ) ).toBe( 'draft' );
 
 		await page.evaluate( async () => {
 			const { dispatch } = window.wp.data;
 			dispatch( 'core/editor' ).editPost( { status: 'publish' } );
 			await dispatch( 'core/editor' ).savePost();
 		} );
-		expect( postStatus( id ) ).toBe( 'publish' );
+		expect( await postStatus( id ) ).toBe( 'publish' );
 
 		expect( await listedIds( page, 'sco_issue' ) ).toEqual( [ id, ...before ] );
-		expect( readMenuOrders( 'sco_issue' )[ id ] ).toBe( -1001 );
+		expect( ( await readMenuOrders( 'sco_issue' ) )[ id ] ).toBe( -1001 );
 	} );
 
 	test( 'a post saved as draft in the block editor comes first', async ( { page } ) => {
-		created.push( createPost( 'post', { post_title: 'New first Charlie', post_status: 'publish', menu_order: -1000 } ) );
+		created.push( await createPost( 'post', { post_title: 'New first Charlie', post_status: 'publish', menu_order: -1000 } ) );
 		const before = await listedIds( page, 'post' );
 
 		await page.goto( '/wp-admin/post-new.php' );

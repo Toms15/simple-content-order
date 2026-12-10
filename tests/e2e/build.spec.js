@@ -124,12 +124,22 @@ test.describe( 'Distributable package', () => {
 		expect( residues.map( ( { label } ) => label ) ).toEqual( [] );
 	} );
 
-	test( 'leaves the WordPress.org screenshots out of the build and the zip', () => {
+	test( 'leaves the WordPress.org screenshots, icon and banners out of the build and the zip', () => {
 		build( [ '--zip' ] );
 
 		// They are committed, so only .distignore keeps them out.
 		const assets = trackedFiles().filter( ( file ) => file.startsWith( '.wordpress-org/' ) );
-		expect( assets ).toEqual( expect.arrayContaining( [ 1, 2, 3, 4 ].map( ( n ) => `.wordpress-org/screenshot-${ n }.png` ) ) );
+		expect( assets ).toEqual(
+			expect.arrayContaining(
+				[
+					...[ 1, 2, 3, 4 ].map( ( n ) => `screenshot-${ n }.png` ),
+					'icon-128x128.png',
+					'icon-256x256.png',
+					'banner-772x250.png',
+					'banner-1544x500.png',
+				].map( ( name ) => `.wordpress-org/${ name }` )
+			)
+		);
 
 		const names = new Set( assets.map( ( file ) => path.basename( file ) ) );
 		const built = listFiles( BUILD_DIR );

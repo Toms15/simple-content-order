@@ -21,6 +21,7 @@ Thumbs.db
 *.log
 
 # Local environment & secrets
+lefthook-local.yml
 .env
 .env.*
 .claude/settings.local.json

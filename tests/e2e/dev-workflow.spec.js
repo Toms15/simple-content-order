@@ -24,7 +24,9 @@ function lefthookConfig() {
 
 /**
  * Runs a command in a directory, returning its exit code and output, with the given environment additions.
- * CI and LEFTHOOK are cleared first, so the hooks behave as on a developer's machine unless a test sets them.
+ * CI and LEFTHOOK are cleared first, so the hooks behave as on a developer's machine unless a test sets them,
+ * and git reads only the repository's own config, not the developer's global or system one
+ * (`core.hooksPath`, `commit.gpgsign`, templates…).
  *
  * @param {string}                 cwd
  * @param {string}                 command
@@ -36,15 +38,58 @@ function run( cwd, command, args, env = {} ) {
 	const base = { ...process.env };
 	delete base.CI;
 	delete base.LEFTHOOK;
-	const result = spawnSync( command, args, { cwd, encoding: 'utf8', env: { ...base, ...env } } );
+	const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+	const result = spawnSync( command, args, { cwd, encoding: 'utf8', env: { ...base, ...isolated, ...env } } );
 	return { status: result.status, output: `${ result.stdout }${ result.stderr }` };
 }
 
+/**
+ * Runs git in a directory through run(), failing the test when it fails.
+ *
+ * @param {string}   cwd
+ * @param {string[]} args
+ * @return {string} Its output.
+ */
+function git( cwd, args ) {
+	const result = run( cwd, 'git', args );
+	expect( result.status, result.output ).toBe( 0 );
+	return result.output;
+}
+
+/**
+ * Creates an empty temporary directory holding package.json, with the repository's node_modules linked in,
+ * so `npm run prepare` runs there as it does in a checkout.
+ *
+ * @return {string}
+ */
+function scratchDir() {
+	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'sortline-hooks-' ) );
+	for ( const file of [ 'package.json', 'lefthook.yml', 'phpcs.xml.dist' ] ) {
+		fs.copyFileSync( path.join( ROOT, file ), path.join( dir, file ) );
+	}
+	for ( const link of [ 'node_modules', 'vendor' ] ) {
+		fs.symlinkSync( path.join( ROOT, link ), path.join( dir, link ) );
+	}
+	fs.writeFileSync( path.join( dir, '.gitignore' ), '/node_modules\n/vendor\n.phpcs-cache\n' );
+	return dir;
+}
+
 test.describe( 'Local git hooks (lefthook)', () => {
-	test( 'lefthook is a devDependency installed by the prepare script', () => {
+	test( 'lefthook is a devDependency pinned to an exact version', () => {
 		const pkg = JSON.parse( fs.readFileSync( path.join( ROOT, 'package.json' ), 'utf8' ) );
-		expect( pkg.devDependencies ).toHaveProperty( 'lefthook' );
-		expect( pkg.scripts.prepare ).toBe( 'lefthook install' );
+		// Exact, so an upgrade comes through a PR that also checks these tests against the new output.
+		expect( pkg.devDependencies.lefthook ).toMatch( /^\d+\.\d+\.\d+$/ );
+	} );
+
+	test( 'outside a git checkout, the prepare script does nothing and does not fail', () => {
+		const dir = scratchDir();
+		try {
+			const result = run( dir, 'npm', [ 'run', 'prepare' ] );
+			expect( result.status, result.output ).toBe( 0 );
+			expect( fs.existsSync( path.join( dir, '.git' ) ) ).toBe( false );
+		} finally {
+			fs.rmSync( dir, { recursive: true, force: true } );
+		}
 	} );
 
 	test( 'pre-commit runs only PHPCS, on the staged PHP files', () => {
@@ -74,17 +119,14 @@ test.describe( 'Local git hooks (lefthook)', () => {
 		/** @type {string} */
 		let repo;
 
+		// npm install / npm ci run the prepare script, which installs the hooks.
 		test.beforeEach( () => {
-			repo = fs.mkdtempSync( path.join( os.tmpdir(), 'sortline-hooks-' ) );
-			for ( const file of [ 'lefthook.yml', 'phpcs.xml.dist' ] ) {
-				fs.copyFileSync( path.join( ROOT, file ), path.join( repo, file ) );
-			}
-			fs.symlinkSync( path.join( ROOT, 'vendor' ), path.join( repo, 'vendor' ) );
-			fs.writeFileSync( path.join( repo, '.gitignore' ), '/vendor\n.phpcs-cache\n' );
-			execFileSync( 'git', [ 'init', '-q' ], { cwd: repo } );
-			execFileSync( 'git', [ 'config', 'user.name', 'Probe' ], { cwd: repo } );
-			execFileSync( 'git', [ 'config', 'user.email', 'probe@example.org' ], { cwd: repo } );
-			expect( run( repo, LEFTHOOK, [ 'install' ] ).status ).toBe( 0 );
+			repo = scratchDir();
+			git( repo, [ 'init', '-q' ] );
+			git( repo, [ 'config', 'user.name', 'Probe' ] );
+			git( repo, [ 'config', 'user.email', 'probe@example.org' ] );
+			const prepare = run( repo, 'npm', [ 'run', 'prepare' ] );
+			expect( prepare.status, prepare.output ).toBe( 0 );
 			expect( fs.existsSync( path.join( repo, '.git/hooks/pre-commit' ) ) ).toBe( true );
 			expect( fs.existsSync( path.join( repo, '.git/hooks/pre-push' ) ) ).toBe( true );
 		} );
@@ -105,7 +147,7 @@ test.describe( 'Local git hooks (lefthook)', () => {
 				fs.mkdirSync( path.dirname( path.join( repo, file ) ), { recursive: true } );
 				fs.writeFileSync( path.join( repo, file ), content );
 			}
-			execFileSync( 'git', [ 'add', '-A' ], { cwd: repo } );
+			git( repo, [ 'add', '-A' ] );
 			return run( repo, 'git', [ 'commit', '-q', '-m', 'probe', ...args ], env );
 		}
 
@@ -117,6 +159,29 @@ test.describe( 'Local git hooks (lefthook)', () => {
 
 			const accepted = commit( { 'includes/bad.php': GOOD_PHP } );
 			expect( accepted.status, accepted.output ).toBe( 0 );
+		} );
+
+		test( 'a partially staged file is checked as staged', () => {
+			// Lefthook stashes unstaged changes, which needs a first commit.
+			git( repo, [ 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'initial' ] );
+
+			// Clean in the index, rejected in the working tree: the commit goes through and keeps the unstaged change.
+			fs.writeFileSync( path.join( repo, 'partial.php' ), GOOD_PHP );
+			git( repo, [ 'add', 'partial.php' ] );
+			fs.writeFileSync( path.join( repo, 'partial.php' ), GOOD_PHP + BAD_PHP.replace( '<?php\n', '' ) );
+			const accepted = run( repo, 'git', [ 'commit', '-q', '-m', 'probe' ] );
+			expect( accepted.status, accepted.output ).toBe( 0 );
+			expect( git( repo, [ 'show', 'HEAD:partial.php' ] ) ).toBe( GOOD_PHP );
+			expect( fs.readFileSync( path.join( repo, 'partial.php' ), 'utf8' ) ).toContain( '$x=1;' );
+
+			// Rejected in the index, clean in the working tree: the commit is refused.
+			fs.writeFileSync( path.join( repo, 'partial.php' ), BAD_PHP );
+			git( repo, [ 'add', 'partial.php' ] );
+			fs.writeFileSync( path.join( repo, 'partial.php' ), GOOD_PHP );
+			const refused = run( repo, 'git', [ 'commit', '-q', '-m', 'probe' ] );
+			expect( refused.status ).not.toBe( 0 );
+			expect( refused.output ).toContain( 'partial.php' );
+			expect( fs.readFileSync( path.join( repo, 'partial.php' ), 'utf8' ) ).toBe( GOOD_PHP );
 		} );
 
 		test( 'a commit with no PHP file staged runs no check', () => {
@@ -142,11 +207,9 @@ test.describe( 'Local git hooks (lefthook)', () => {
 test.describe( 'CI workflow', () => {
 	const workflow = YAML.parse( fs.readFileSync( path.join( ROOT, '.github/workflows/test.yml' ), 'utf8' ) );
 
-	test( 'runs only on pull requests, skipping the ones that touch only docs or wordpress.org assets', () => {
-		expect( Object.keys( workflow.on ) ).toEqual( [ 'pull_request' ] );
-		expect( workflow.on.pull_request ).toEqual( {
-			'paths-ignore': [ '**/*.md', 'readme.txt', 'docs/**', '.wordpress-org/**' ],
-		} );
+	test( 'runs on every pull request, whatever it touches, and not on pushes', () => {
+		// No paths-ignore: the suite reads every tracked file, documentation included.
+		expect( workflow.on ).toEqual( { pull_request: null } );
 	} );
 
 	test( 'runs the full npm test suite, cancels superseded runs, and never runs the local hooks', () => {

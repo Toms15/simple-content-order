@@ -1,14 +1,11 @@
 name: Test
 
 # Runs on pull requests only: a push to main after the merge would repeat the
-# PR's run. PRs that touch only documentation or wordpress.org assets skip it.
+# PR's run. Every PR runs it, whatever it touches: the suite reads every tracked
+# file (readme.txt through Plugin Check and PHPUnit, all of them through
+# tests/e2e/build.spec.js), so no path is safe to skip.
 on:
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - 'readme.txt'
-      - 'docs/**'
-      - '.wordpress-org/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

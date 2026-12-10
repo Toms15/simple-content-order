@@ -90,6 +90,7 @@ test.describe( 'Distributable package', () => {
 			/^(composer\.(json|lock)|package(-lock)?\.json)$/,
 			/^(phpcs|phpunit)\.xml(\.dist)?$/,
 			/^playwright\.config\./,
+			/^lefthook(-local)?\.yml$/,
 			/^\.(gitignore|distignore|pcpignore|phpcs-cache|phpunit\.result\.cache)$/,
 		];
 		for ( const file of files ) {

@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOption, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, createPostOperation, deletePostsOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -90,27 +91,31 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	let posts = [];
 
 	test.beforeAll( async () => {
-		sortable = await readOption( OPTION );
-		initialized = await readOption( INITIALIZED_OPTION );
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
 	test.beforeEach( async () => {
 		// Marked as initialized, so enabling Posts doesn't renumber the site's posts.
-		await restoreOption( INITIALIZED_OPTION, [ 'post' ] );
-		await restoreOption( OPTION, [ 'post' ] );
-
-		// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
-		posts = [
-			await createPost( 'post', { post_title: `${ KEYWORD } Alpha`, post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
-			await createPost( 'post', { post_title: `${ KEYWORD } Bravo`, post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
-			await createPost( 'post', { post_title: `${ KEYWORD } Charlie`, post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
-		];
+		[ , , ...posts ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, [ 'post' ] ],
+				[ OPTION, [ 'post' ] ],
+			] ),
+			// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Alpha`, post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Bravo`, post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Charlie`, post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
+		] );
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( posts );
-		await restoreOption( OPTION, sortable );
-		await restoreOption( INITIALIZED_OPTION, initialized );
+		await runFixtures( [
+			deletePostsOperation( posts ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	/**

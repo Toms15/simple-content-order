@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOption, readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, deletePostsOperation, readMenuOrdersOperation, restoreMenuOrdersOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -47,23 +48,25 @@ async function setBooksSortable( page, checked ) {
 
 test.describe( "Pausa dell'ordinamento", () => {
 	/** @type {Record<string, any>} */
-	const options = {};
+	let options = {};
 	/** @type {Record<string, number>} */
 	let books;
 	/** @type {number[]} */
 	let created = [];
 
 	test.beforeAll( async () => {
-		for ( const name of [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] ) {
-			options[ name ] = await readOption( name );
-		}
+		options = await readOptions( [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] );
 	} );
 
 	test.beforeEach( async () => {
-		await restoreOption( INITIALIZED_OPTION, [ 'sco_book' ] );
-		await restoreOption( OPTION, [ 'sco_book' ] );
-		await restoreOption( PAUSES_OPTION, null );
-		books = await readMenuOrders( 'sco_book' );
+		[ , , , books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, [ 'sco_book' ] ],
+				[ OPTION, [ 'sco_book' ] ],
+				[ PAUSES_OPTION, null ],
+			] ),
+			readMenuOrdersOperation( 'sco_book' ),
+		] );
 		created = [];
 	} );
 
@@ -73,14 +76,11 @@ test.describe( "Pausa dell'ordinamento", () => {
 		if ( await activate.count() ) {
 			await activate.click();
 		}
-		await deletePosts( created );
-		await restoreMenuOrders( books );
+		await runFixtures( [ deletePostsOperation( created ), restoreMenuOrdersOperation( books ) ] );
 	} );
 
 	test.afterAll( async () => {
-		for ( const [ name, value ] of Object.entries( options ) ) {
-			await restoreOption( name, value );
-		}
+		await restoreOptions( Object.entries( options ) );
 	} );
 
 	test( 'posts created while the plugin is inactive go first when it is activated again', async ( { page } ) => {

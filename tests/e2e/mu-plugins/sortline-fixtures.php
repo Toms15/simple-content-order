@@ -288,7 +288,7 @@ function sortline_fixtures_operations(): array {
 	return array(
 		// Creates a post. A post of a post type ordinabile goes to the top of the ordine
 		// manuale when created, so `menu_order` is written after the insert.
-		'create_post'       => static function ( array $op ): int {
+		'create_post'          => static function ( array $op ): int {
 			$fields = array_merge( (array) ( $op['fields'] ?? array() ), array( 'post_type' => (string) $op['post_type'] ) );
 			$id     = (int) sortline_fixtures_check( wp_insert_post( wp_slash( $fields ), true ) );
 			if ( isset( $op['menu_order'] ) ) {
@@ -296,29 +296,29 @@ function sortline_fixtures_operations(): array {
 			}
 			return $id;
 		},
-		'update_post'       => static function ( array $op ): int {
+		'update_post'          => static function ( array $op ): int {
 			$fields = array_merge( (array) $op['fields'], array( 'ID' => (int) $op['id'] ) );
 			return (int) sortline_fixtures_check( wp_update_post( wp_slash( $fields ), true ) );
 		},
-		'trash_post'        => static fn( array $op ): bool => (bool) sortline_fixtures_check( wp_trash_post( (int) $op['id'] ) ),
-		'untrash_post'      => static fn( array $op ): bool => (bool) sortline_fixtures_check( wp_untrash_post( (int) $op['id'] ) ),
-		'publish_post'      => static function ( array $op ): bool {
+		'trash_post'           => static fn( array $op ): bool => (bool) sortline_fixtures_check( wp_trash_post( (int) $op['id'] ) ),
+		'untrash_post'         => static fn( array $op ): bool => (bool) sortline_fixtures_check( wp_untrash_post( (int) $op['id'] ) ),
+		'publish_post'         => static function ( array $op ): bool {
 			wp_publish_post( (int) $op['id'] );
 			return true;
 		},
 		// Deletes posts for good; posts already gone are skipped.
-		'delete_posts'      => static function ( array $op ): bool {
+		'delete_posts'         => static function ( array $op ): bool {
 			foreach ( (array) $op['ids'] as $id ) {
 				wp_delete_post( (int) $id, true );
 			}
 			return true;
 		},
-		'get_post_field'    => static function ( array $op ) {
+		'get_post_field'       => static function ( array $op ) {
 			clean_post_cache( (int) $op['id'] );
 			return get_post_field( sanitize_key( $op['field'] ), (int) $op['id'], 'raw' );
 		},
 		// IDs from get_posts(); `post_status_except` stands for every status but the ones listed.
-		'query_post_ids'    => static function ( array $op ): array {
+		'query_post_ids'       => static function ( array $op ): array {
 			$args = (array) $op['args'];
 			if ( isset( $args['post_status_except'] ) ) {
 				$args['post_status'] = array_values( array_diff( get_post_stati(), (array) $args['post_status_except'] ) );
@@ -326,12 +326,12 @@ function sortline_fixtures_operations(): array {
 			}
 			return array_map( 'intval', get_posts( array_merge( $args, array( 'fields' => 'ids' ) ) ) );
 		},
-		'set_menu_orders'   => static function ( array $op ): bool {
+		'set_menu_orders'      => static function ( array $op ): bool {
 			sortline_fixtures_write_menu_orders( (array) $op['orders'] );
 			return true;
 		},
 		// The stored menu_order of every post of a post type, in any status, keyed by ID.
-		'read_menu_orders'  => static function ( array $op ) use ( $wpdb ): object {
+		'read_menu_orders'     => static function ( array $op ) use ( $wpdb ): object {
 			$orders = array();
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored values.
 			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT ID, menu_order FROM {$wpdb->posts} WHERE post_type = %s", (string) $op['post_type'] ) ) as $row ) {
@@ -341,13 +341,13 @@ function sortline_fixtures_operations(): array {
 		},
 		// The value stored in the database, or null when the option does not exist: get_option()
 		// would answer the registered default for a missing option.
-		'read_option'       => static function ( array $op ) use ( $wpdb ) {
+		'read_option'          => static function ( array $op ) use ( $wpdb ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored value.
 			$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", (string) $op['name'] ) );
 			return null === $value ? null : maybe_unserialize( $value );
 		},
 		// Puts an option back to a value read with read_option; null deletes it.
-		'restore_option'    => static function ( array $op ): bool {
+		'restore_option'       => static function ( array $op ): bool {
 			$name = (string) $op['name'];
 			if ( ! isset( $op['value'] ) ) {
 				delete_option( $name );
@@ -357,13 +357,13 @@ function sortline_fixtures_operations(): array {
 			return true;
 		},
 		// Names of the options starting with a prefix, sorted.
-		'list_options'      => static function ( array $op ) use ( $wpdb ): array {
+		'list_options'         => static function ( array $op ) use ( $wpdb ): array {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored options.
 			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $wpdb->esc_like( (string) $op['prefix'] ) . '%' ) );
 			return array_values( $names );
 		},
 		// Creates a user, after deleting any left by an interrupted run.
-		'create_user'       => static function ( array $op ): int {
+		'create_user'          => static function ( array $op ): int {
 			sortline_fixtures_delete_user( (string) $op['login'] );
 			return (int) sortline_fixtures_check(
 				wp_insert_user(
@@ -376,17 +376,17 @@ function sortline_fixtures_operations(): array {
 				)
 			);
 		},
-		'delete_user'       => static function ( array $op ): bool {
+		'delete_user'          => static function ( array $op ): bool {
 			sortline_fixtures_delete_user( (string) $op['login'] );
 			return true;
 		},
 		// A user meta value, or null when the user has none.
-		'read_user_meta'    => static function ( array $op ) {
+		'read_user_meta'       => static function ( array $op ) {
 			$user = sortline_fixtures_user( (string) $op['login'] );
 			return metadata_exists( 'user', $user->ID, (string) $op['key'] ) ? get_user_meta( $user->ID, (string) $op['key'], true ) : null;
 		},
 		// Puts a user meta back to a value read with read_user_meta; null deletes it.
-		'restore_user_meta' => static function ( array $op ): bool {
+		'restore_user_meta'    => static function ( array $op ): bool {
 			$user = sortline_fixtures_user( (string) $op['login'] );
 			if ( ! isset( $op['value'] ) ) {
 				delete_user_meta( $user->ID, (string) $op['key'] );
@@ -395,9 +395,38 @@ function sortline_fixtures_operations(): array {
 			}
 			return true;
 		},
+		// Activates a plugin, by its file relative to the plugins folder. Run it in a request of its
+		// own when another copy of the same plugin was active: that copy is loaded in the request
+		// that deactivates it.
+		'activate_plugin'      => static function ( array $op ): bool {
+			// Null on success, a WP_Error otherwise.
+			sortline_fixtures_check( activate_plugin( (string) $op['plugin'] ) ?? true );
+			return true;
+		},
+		'deactivate_plugin'    => static function ( array $op ): bool {
+			deactivate_plugins( (string) $op['plugin'] );
+			return true;
+		},
+		// Removes a plugin folder without running its uninstall.php, as `rm -rf` would. Never the
+		// working copy, which wp-env maps onto wp-content/plugins/sortline from the repository.
+		'remove_plugin_folder' => static function ( array $op ): bool {
+			global $wp_filesystem;
+
+			$folder = sanitize_file_name( (string) $op['folder'] );
+			if ( '' === $folder || 'sortline' === $folder || $folder !== $op['folder'] ) {
+				throw new RuntimeException( esc_html( "Refusing to remove the plugin folder \"{$op['folder']}\"." ) );
+			}
+			$path = trailingslashit( WP_PLUGIN_DIR ) . $folder;
+			if ( file_exists( $path ) ) {
+				require_once ABSPATH . 'wp-admin/includes/file.php';
+				sortline_fixtures_check( WP_Filesystem() );
+				sortline_fixtures_check( $wp_filesystem->delete( $path, true ) );
+			}
+			return true;
+		},
 		// Names of the installed plugins as WP-CLI gives them (folder, or file without .php), read
 		// from the disk afresh.
-		'list_plugins'      => static function (): array {
+		'list_plugins'         => static function (): array {
 			wp_clean_plugins_cache( false );
 			$names = array_map(
 				static fn( string $file ): string => str_contains( $file, '/' ) ? dirname( $file ) : basename( $file, '.php' ),

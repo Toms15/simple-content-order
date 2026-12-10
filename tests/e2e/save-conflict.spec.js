@@ -1,8 +1,18 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
 const { runFixture, runFixtures } = require( './utils/fixtures' );
-const { readOptions, restoreOptions } = require( './utils/options' );
-const { createPost, createPosts, deletePosts, postField, readMenuOrders, restoreMenuOrders, updatePost } = require( './utils/posts' );
+const { readOptions, restoreOptionsOperations } = require( './utils/options' );
+const {
+	createPost,
+	createPostOperation,
+	deletePosts,
+	deletePostsOperation,
+	postField,
+	readMenuOrders,
+	readMenuOrdersOperation,
+	restoreMenuOrdersOperation,
+	updatePost,
+} = require( './utils/posts' );
 const { createUser, deleteUser } = require( './utils/users' );
 const { drag } = require( './utils/drag' );
 
@@ -77,30 +87,29 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 	} );
 
 	test.beforeEach( async () => {
-		await restoreOptions( [
-			[ INITIALIZED_OPTION, SORTABLE ],
-			[ OPTION, SORTABLE ],
+		[ , , menuOrders, ...books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			// Saving renumbers every Book of the site, not only the ones the test creates.
+			readMenuOrdersOperation( 'sco_book' ),
+			// First in the list, ahead of the site's other Books.
+			...[ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) =>
+				createPostOperation( 'sco_book', { post_title: `Conflict ${ title }`, post_status: 'publish', menu_order: -400 + index * 100 } )
+			),
 		] );
-		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = await readMenuOrders( 'sco_book' );
-		// First in the list, ahead of the site's other Books.
-		books = await createPosts(
-			'sco_book',
-			[ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) => ( {
-				post_title: `Conflict ${ title }`,
-				post_status: 'publish',
-				menu_order: -400 + index * 100,
-			} ) )
-		);
 		extra = [];
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( [ ...books, ...extra ] );
-		await restoreMenuOrders( menuOrders );
-		await restoreOptions( [
-			[ OPTION, sortable ],
-			[ INITIALIZED_OPTION, initialized ],
+		await runFixtures( [
+			deletePostsOperation( [ ...books, ...extra ] ),
+			restoreMenuOrdersOperation( menuOrders ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
 		] );
 	} );
 

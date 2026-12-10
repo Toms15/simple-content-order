@@ -57,8 +57,18 @@ function createPosts( postType, list ) {
  */
 async function deletePosts( ids ) {
 	if ( ids.length ) {
-		await runFixture( 'delete_posts', { ids } );
+		await runFixtures( [ deletePostsOperation( ids ) ] );
 	}
+}
+
+/**
+ * Turns posts to delete into an operation, to run with others in one runFixtures() request.
+ *
+ * @param {number[]} ids
+ * @return {{ op: string } & Record<string, any>}
+ */
+function deletePostsOperation( ids ) {
+	return { op: 'delete_posts', ids };
 }
 
 /**
@@ -72,6 +82,16 @@ function readMenuOrders( postType ) {
 }
 
 /**
+ * Turns readMenuOrders() into an operation, to run with others in one runFixtures() request.
+ *
+ * @param {string} postType Post type slug.
+ * @return {{ op: string } & Record<string, any>}
+ */
+function readMenuOrdersOperation( postType ) {
+	return { op: 'read_menu_orders', post_type: postType };
+}
+
+/**
  * Puts back the menu_order read with readMenuOrders(), for the posts that still exist.
  *
  * @param {Record<string, number>} orders menu_order keyed by post ID.
@@ -79,8 +99,18 @@ function readMenuOrders( postType ) {
  */
 async function restoreMenuOrders( orders ) {
 	if ( Object.keys( orders ).length ) {
-		await runFixture( 'set_menu_orders', { orders } );
+		await runFixtures( [ restoreMenuOrdersOperation( orders ) ] );
 	}
+}
+
+/**
+ * Turns the menu_order to put back into an operation, to run with others in one runFixtures() request.
+ *
+ * @param {Record<string, number>} orders menu_order keyed by post ID.
+ * @return {{ op: string } & Record<string, any>}
+ */
+function restoreMenuOrdersOperation( orders ) {
+	return { op: 'set_menu_orders', orders };
 }
 
 /**
@@ -110,9 +140,12 @@ module.exports = {
 	createPostOperation,
 	createPosts,
 	deletePosts,
+	deletePostsOperation,
 	postField,
 	readMenuOrders,
+	readMenuOrdersOperation,
 	restoreMenuOrders,
+	restoreMenuOrdersOperation,
 	setMenuOrder,
 	updatePost,
 };

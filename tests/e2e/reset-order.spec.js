@@ -1,8 +1,9 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
 const { runFixture } = require( './utils/fixtures' );
-const { readOptions, restoreOptions } = require( './utils/options' );
-const { createPost, createPosts, deletePosts, postField, readMenuOrders, restoreMenuOrders, setMenuOrder } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, createPosts, deletePosts, deletePostsOperation, postField, readMenuOrders, readMenuOrdersOperation, restoreMenuOrdersOperation, setMenuOrder } = require( './utils/posts' );
 const { createUser, deleteUser } = require( './utils/users' );
 
 const OPTION = 'sortline_post_types';
@@ -141,21 +142,25 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 	} );
 
 	test.beforeEach( async () => {
-		await restoreOptions( [
-			[ INITIALIZED_OPTION, SORTABLE ],
-			[ OPTION, SORTABLE ],
+		[ , , menuOrders ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			// Saving renumbers every Book of the site, not only the ones the test creates.
+			readMenuOrdersOperation( 'sco_book' ),
 		] );
-		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = await readMenuOrders( 'sco_book' );
 		books = [];
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( books );
-		await restoreMenuOrders( menuOrders );
-		await restoreOptions( [
-			[ OPTION, sortable ],
-			[ INITIALIZED_OPTION, initialized ],
+		await runFixtures( [
+			deletePostsOperation( books ),
+			restoreMenuOrdersOperation( menuOrders ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
 		] );
 	} );
 

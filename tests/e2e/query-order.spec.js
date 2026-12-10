@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOption, restoreOptionsOperations } = require( './utils/options' );
+const { createPostOperation, deletePostsOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -19,27 +20,31 @@ test.describe( 'Ordine manuale in the admin list', () => {
 	let books = [];
 
 	test.beforeAll( async () => {
-		sortable = await readOption( OPTION );
-		initialized = await readOption( INITIALIZED_OPTION );
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
 	test.beforeEach( async () => {
 		// Marked as initialized, so enabling Books doesn't renumber the site's Books.
-		await restoreOption( INITIALIZED_OPTION, [ 'sco_book' ] );
-		await restoreOption( OPTION, [ 'sco_book' ] );
-
-		// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
-		books = [
-			await createPost( 'sco_book', { post_title: 'Query Alpha', post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
-			await createPost( 'sco_book', { post_title: 'Query Bravo', post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
-			await createPost( 'sco_book', { post_title: 'Query Charlie', post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
-		];
+		[ , , ...books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, [ 'sco_book' ] ],
+				[ OPTION, [ 'sco_book' ] ],
+			] ),
+			// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
+			createPostOperation( 'sco_book', { post_title: 'Query Alpha', post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
+			createPostOperation( 'sco_book', { post_title: 'Query Bravo', post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
+			createPostOperation( 'sco_book', { post_title: 'Query Charlie', post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
+		] );
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( books );
-		await restoreOption( OPTION, sortable );
-		await restoreOption( INITIALIZED_OPTION, initialized );
+		await runFixtures( [
+			deletePostsOperation( books ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	test( 'lists a post type ordinabile in the ordine manuale', async ( { page } ) => {

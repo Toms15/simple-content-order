@@ -3,9 +3,9 @@ const path = require( 'node:path' );
 const fs = require( 'node:fs' );
 const { execFileSync } = require( 'node:child_process' );
 const { test, expect } = require( '@playwright/test' );
-const { runFixture } = require( './utils/fixtures' );
-const { readOptions, restoreOptions } = require( './utils/options' );
-const { createPosts, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixture, runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPosts, deletePostsOperation, readMenuOrders, restoreMenuOrdersOperation } = require( './utils/posts' );
 const { readPoEntries, entryKey } = require( './utils/po' );
 
 const ROOT = path.resolve( __dirname, '../..' );
@@ -70,13 +70,15 @@ test.describe( 'Translation', () => {
 		} );
 
 		test.afterEach( async () => {
-			await deletePosts( books );
-			await restoreMenuOrders( menuOrders );
-			// An empty locale is the same as none: the site's language.
-			await runFixture( 'restore_user_meta', { login: 'admin', key: 'locale', value: locale || null } );
-			await restoreOptions( [
-				[ OPTION, sortable ],
-				[ INITIALIZED_OPTION, initialized ],
+			await runFixtures( [
+				deletePostsOperation( books ),
+				restoreMenuOrdersOperation( menuOrders ),
+				// An empty locale is the same as none: the site's language.
+				{ op: 'restore_user_meta', login: 'admin', key: 'locale', value: locale || null },
+				...restoreOptionsOperations( [
+					[ OPTION, sortable ],
+					[ INITIALIZED_OPTION, initialized ],
+				] ),
 			] );
 		} );
 

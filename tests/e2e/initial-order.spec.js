@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOptions, restoreOptions } = require( './utils/options' );
-const { deletePosts, postField, readMenuOrders, restoreMenuOrders, updatePost } = require( './utils/posts' );
+const { readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { deletePostsOperation, postField, readMenuOrders, restoreMenuOrdersOperation, updatePost } = require( './utils/posts' );
 const { runFixtures } = require( './utils/fixtures' );
 
 const SETTINGS_URL = '/wp-admin/tools.php?page=sortline';
@@ -80,11 +80,13 @@ test.describe( 'Initial manual order', () => {
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( Object.values( books ) );
-		await restoreMenuOrders( existing );
-		await restoreOptions( [
-			[ OPTION, sortable ],
-			[ INITIALIZED_OPTION, initialized ],
+		await runFixtures( [
+			deletePostsOperation( Object.values( books ) ),
+			restoreMenuOrdersOperation( existing ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
 		] );
 	} );
 

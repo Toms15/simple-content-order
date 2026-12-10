@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPosts, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPostOperation, deletePostsOperation, readMenuOrders, readMenuOrdersOperation, restoreMenuOrdersOperation } = require( './utils/posts' );
 const { drag } = require( './utils/drag' );
 
 const OPTION = 'sortline_post_types';
@@ -78,27 +79,33 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 	let books = [];
 
 	test.beforeAll( async () => {
-		sortable = await readOption( OPTION );
-		initialized = await readOption( INITIALIZED_OPTION );
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
 	test.beforeEach( async () => {
-		await restoreOption( INITIALIZED_OPTION, SORTABLE );
-		await restoreOption( OPTION, SORTABLE );
-		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = await readMenuOrders( 'sco_book' );
-		// First in the list, ahead of the site's other Books.
-		books = await createPosts(
-			'sco_book',
-			TITLES.map( ( title, index ) => ( { post_title: title, post_status: 'publish', menu_order: -400 + index * 100 } ) )
-		);
+		[ , , menuOrders, ...books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			// Saving renumbers every Book of the site, not only the ones the test creates.
+			readMenuOrdersOperation( 'sco_book' ),
+			// First in the list, ahead of the site's other Books.
+			...TITLES.map( ( title, index ) =>
+				createPostOperation( 'sco_book', { post_title: title, post_status: 'publish', menu_order: -400 + index * 100 } )
+			),
+		] );
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( books );
-		await restoreMenuOrders( menuOrders );
-		await restoreOption( OPTION, sortable );
-		await restoreOption( INITIALIZED_OPTION, initialized );
+		await runFixtures( [
+			deletePostsOperation( books ),
+			restoreMenuOrdersOperation( menuOrders ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	test( 'every row has both buttons, disabled only at the ends of the list', async ( { page } ) => {

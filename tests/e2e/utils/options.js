@@ -40,7 +40,17 @@ async function restoreOption( name, value ) {
  * @return {Promise<void>}
  */
 async function restoreOptions( entries ) {
-	await runFixtures( entries.map( ( [ name, value ] ) => ( { op: 'restore_option', name, value } ) ) );
+	await runFixtures( restoreOptionsOperations( entries ) );
 }
 
-module.exports = { readOption, readOptions, restoreOption, restoreOptions };
+/**
+ * Turns options to restore into operations, to run with others in one runFixtures() request.
+ *
+ * @param {Array<[string, any]>} entries Option names and values; a null value deletes the option.
+ * @return {Array<{ op: string } & Record<string, any>>}
+ */
+function restoreOptionsOperations( entries ) {
+	return entries.map( ( [ name, value ] ) => ( { op: 'restore_option', name, value } ) );
+}
+
+module.exports = { readOption, readOptions, restoreOption, restoreOptions, restoreOptionsOperations };

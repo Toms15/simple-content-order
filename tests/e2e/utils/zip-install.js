@@ -2,7 +2,7 @@
 const { execFileSync } = require( 'node:child_process' );
 const path = require( 'node:path' );
 const { expect } = require( '@playwright/test' );
-const { restoreOption } = require( './options' );
+const { runFixtures } = require( './fixtures' );
 
 const ROOT = path.resolve( __dirname, '../../..' );
 const BUILD_DIR = path.join( ROOT, 'build/sortline' );
@@ -24,19 +24,6 @@ function build( args = [] ) {
 }
 
 /**
- * Runs a shell script in the wp-env `cli` container, where `wp` is WP-CLI.
- *
- * Activating and deactivating the plugin under test, and removing a plugin folder,
- * stay with WP-CLI: done from a web request, the plugin being switched would already
- * be loaded in that request. Each caller does all its steps in one container run.
- *
- * @param {string} script Shell commands.
- */
-function cliScript( script ) {
-	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'sh', '-c', script ], { stdio: 'pipe' } );
-}
-
-/**
  * Removes the copy installed from the zip and leaves the working copy as the active plugin,
  * as the other suites expect. Call it before each test too, so an interrupted run can't leave
  * a folder behind that makes the next upload fail with "Destination folder already exists".
@@ -44,11 +31,14 @@ function cliScript( script ) {
  * @return {Promise<void>}
  */
 async function removeZipInstall() {
-	await restoreOption( ZIP_INSTALL_OPTION, null );
-	// Deactivating fails when the copy is not installed or not active: that is fine.
-	cliScript(
-		`wp plugin deactivate ${ ZIP_INSTALL_DIR } >/dev/null 2>&1; rm -rf wp-content/plugins/${ ZIP_INSTALL_DIR } && wp plugin activate sortline`
-	);
+	await runFixtures( [
+		{ op: 'restore_option', name: ZIP_INSTALL_OPTION, value: null },
+		{ op: 'deactivate_plugin', plugin: `${ ZIP_INSTALL_DIR }/sortline.php` },
+		{ op: 'remove_plugin_folder', folder: ZIP_INSTALL_DIR },
+	] );
+	// A request of its own: the copy just deactivated was loaded in the one above, and two
+	// copies of the plugin can't be loaded together.
+	await runFixtures( [ { op: 'activate_plugin', plugin: 'sortline/sortline.php' } ] );
 }
 
 /**
@@ -58,8 +48,10 @@ async function removeZipInstall() {
  * @param {import('@playwright/test').Page} page
  */
 async function installZipThroughAdmin( page ) {
-	cliScript( 'wp plugin deactivate sortline' );
-	await restoreOption( ZIP_INSTALL_OPTION, ZIP_INSTALL_DIR );
+	await runFixtures( [
+		{ op: 'deactivate_plugin', plugin: 'sortline/sortline.php' },
+		{ op: 'restore_option', name: ZIP_INSTALL_OPTION, value: ZIP_INSTALL_DIR },
+	] );
 
 	await page.goto( '/wp-admin/plugin-install.php' );
 	await page.locator( '.upload-view-toggle' ).click();

@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, postField, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOption, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, deletePostsOperation, postField, readMenuOrders, readMenuOrdersOperation, restoreMenuOrdersOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -50,25 +51,32 @@ test.describe( 'New posts go to the top of the ordine manuale', () => {
 	let created = [];
 
 	test.beforeAll( async () => {
-		sortable = await readOption( OPTION );
-		initialized = await readOption( INITIALIZED_OPTION );
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
 	test.beforeEach( async () => {
-		await restoreOption( INITIALIZED_OPTION, SORTABLE );
-		await restoreOption( OPTION, SORTABLE );
-		books = await readMenuOrders( 'sco_book' );
-		posts = await readMenuOrders( 'post' );
+		[ , , books, posts ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			readMenuOrdersOperation( 'sco_book' ),
+			readMenuOrdersOperation( 'post' ),
+		] );
 		created = [];
 	} );
 
 	test.afterEach( async () => {
-		await deletePosts( created );
-		await restoreMenuOrders( books );
-		await restoreMenuOrders( posts );
-		await restoreOption( OPTION, sortable );
-		await restoreOption( INITIALIZED_OPTION, initialized );
-		await restoreOption( ISSUES_IN_BLOCK_EDITOR_OPTION, null );
+		await runFixtures( [
+			deletePostsOperation( created ),
+			restoreMenuOrdersOperation( books ),
+			restoreMenuOrdersOperation( posts ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+				[ ISSUES_IN_BLOCK_EDITOR_OPTION, null ],
+			] ),
+		] );
 	} );
 
 	test( 'a Book published in the classic editor comes first; the others keep their order', async ( { page } ) => {

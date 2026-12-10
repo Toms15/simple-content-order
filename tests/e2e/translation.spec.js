@@ -3,9 +3,9 @@ const path = require( 'node:path' );
 const fs = require( 'node:fs' );
 const { execFileSync } = require( 'node:child_process' );
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixture, runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPosts, deletePostsOperation, readMenuOrders, restoreMenuOrdersOperation } = require( './utils/posts' );
 const { readPoEntries, entryKey } = require( './utils/po' );
 
 const ROOT = path.resolve( __dirname, '../..' );
@@ -43,40 +43,43 @@ test.describe( 'Translation', () => {
 		let sortable;
 		/** @type {any} */
 		let initialized;
-		/** @type {string} */
+		/** @type {string|null} */
 		let locale;
 		/** @type {Record<string, number>} */
 		let menuOrders;
 		/** @type {number[]} */
 		let books = [];
 
-		test.beforeAll( () => {
-			sortable = readOption( OPTION );
-			initialized = readOption( INITIALIZED_OPTION );
+		test.beforeAll( async () => {
+			( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 		} );
 
-		test.beforeEach( () => {
-			restoreOption( INITIALIZED_OPTION, SORTABLE );
-			restoreOption( OPTION, SORTABLE );
+		test.beforeEach( async () => {
+			await restoreOptions( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] );
 			// The admin's own language, which the admin screens and admin-ajax.php follow.
-			locale = wpCli( [ 'eval', 'echo get_user_meta( get_user_by( "login", "admin" )->ID, "locale", true );' ] );
-			wpCli( [ 'user', 'meta', 'update', 'admin', 'locale', 'it_IT' ] );
-			menuOrders = readMenuOrders( 'sco_book' );
-			books = TITLES.map( ( title, index ) =>
-				createPost( 'sco_book', { post_title: title, post_status: 'publish', menu_order: -200 + index * 100 } )
+			locale = await runFixture( 'read_user_meta', { login: 'admin', key: 'locale' } );
+			await runFixture( 'restore_user_meta', { login: 'admin', key: 'locale', value: 'it_IT' } );
+			menuOrders = await readMenuOrders( 'sco_book' );
+			books = await createPosts(
+				'sco_book',
+				TITLES.map( ( title, index ) => ( { post_title: title, post_status: 'publish', menu_order: -200 + index * 100 } ) )
 			);
 		} );
 
-		test.afterEach( () => {
-			deletePosts( books );
-			restoreMenuOrders( menuOrders );
-			if ( locale ) {
-				wpCli( [ 'user', 'meta', 'update', 'admin', 'locale', locale ] );
-			} else {
-				wpCli( [ 'user', 'meta', 'delete', 'admin', 'locale' ] );
-			}
-			restoreOption( OPTION, sortable );
-			restoreOption( INITIALIZED_OPTION, initialized );
+		test.afterEach( async () => {
+			await runFixtures( [
+				deletePostsOperation( books ),
+				restoreMenuOrdersOperation( menuOrders ),
+				// An empty locale is the same as none: the site's language.
+				{ op: 'restore_user_meta', login: 'admin', key: 'locale', value: locale || null },
+				...restoreOptionsOperations( [
+					[ OPTION, sortable ],
+					[ INITIALIZED_OPTION, initialized ],
+				] ),
+			] );
 		} );
 
 		/**
@@ -165,7 +168,8 @@ test.describe( 'Translation', () => {
 			// The message of a save comes from the server, in Italian too.
 			await save.click();
 			await expect( notice ).toHaveText( 'Ordine salvato.' );
-			expect( readMenuOrders( 'sco_book' )[ beta ] ).toBeLessThan( readMenuOrders( 'sco_book' )[ alfa ] );
+			const saved = await readMenuOrders( 'sco_book' );
+			expect( saved[ beta ] ).toBeLessThan( saved[ alfa ] );
 
 			// "Reset order" and what it announces, in Italian: whichever order the list is in now…
 			const restored = 'Ordine ripristinato per data di pubblicazione. Salva per confermarlo.';

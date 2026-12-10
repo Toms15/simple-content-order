@@ -2,7 +2,7 @@
 const { execFileSync } = require( 'node:child_process' );
 const path = require( 'node:path' );
 const { expect } = require( '@playwright/test' );
-const { wpCli } = require( './wp-cli' );
+const { runFixtures } = require( './fixtures' );
 
 const ROOT = path.resolve( __dirname, '../../..' );
 const BUILD_DIR = path.join( ROOT, 'build/sortline' );
@@ -27,18 +27,18 @@ function build( args = [] ) {
  * Removes the copy installed from the zip and leaves the working copy as the active plugin,
  * as the other suites expect. Call it before each test too, so an interrupted run can't leave
  * a folder behind that makes the next upload fail with "Destination folder already exists".
+ *
+ * @return {Promise<void>}
  */
-function removeZipInstall() {
-	wpCli( [ 'option', 'delete', ZIP_INSTALL_OPTION ] );
-	try {
-		wpCli( [ 'plugin', 'deactivate', ZIP_INSTALL_DIR ] );
-	} catch {
-		// Not installed or not active.
-	}
-	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'rm', '-rf', `wp-content/plugins/${ ZIP_INSTALL_DIR }` ], {
-		stdio: 'pipe',
-	} );
-	wpCli( [ 'plugin', 'activate', 'sortline' ] );
+async function removeZipInstall() {
+	await runFixtures( [
+		{ op: 'restore_option', name: ZIP_INSTALL_OPTION, value: null },
+		{ op: 'deactivate_plugin', plugin: `${ ZIP_INSTALL_DIR }/sortline.php` },
+		{ op: 'remove_plugin_folder', folder: ZIP_INSTALL_DIR },
+	] );
+	// A request of its own: the copy just deactivated was loaded in the one above, and two
+	// copies of the plugin can't be loaded together.
+	await runFixtures( [ { op: 'activate_plugin', plugin: 'sortline/sortline.php' } ] );
 }
 
 /**
@@ -48,8 +48,10 @@ function removeZipInstall() {
  * @param {import('@playwright/test').Page} page
  */
 async function installZipThroughAdmin( page ) {
-	wpCli( [ 'plugin', 'deactivate', 'sortline' ] );
-	wpCli( [ 'option', 'update', ZIP_INSTALL_OPTION, ZIP_INSTALL_DIR ] );
+	await runFixtures( [
+		{ op: 'deactivate_plugin', plugin: 'sortline/sortline.php' },
+		{ op: 'restore_option', name: ZIP_INSTALL_OPTION, value: ZIP_INSTALL_DIR },
+	] );
 
 	await page.goto( '/wp-admin/plugin-install.php' );
 	await page.locator( '.upload-view-toggle' ).click();

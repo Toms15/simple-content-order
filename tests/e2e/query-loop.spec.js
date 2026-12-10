@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOption, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, createPostOperation, deletePostsOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -89,44 +90,48 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	/** @type {number[]} */
 	let posts = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
-	test.beforeEach( () => {
+	test.beforeEach( async () => {
 		// Marked as initialized, so enabling Posts doesn't renumber the site's posts.
-		restoreOption( INITIALIZED_OPTION, [ 'post' ] );
-		restoreOption( OPTION, [ 'post' ] );
-
-		// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
-		posts = [
-			createPost( 'post', { post_title: `${ KEYWORD } Alpha`, post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
-			createPost( 'post', { post_title: `${ KEYWORD } Bravo`, post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
-			createPost( 'post', { post_title: `${ KEYWORD } Charlie`, post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
-		];
+		[ , , ...posts ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, [ 'post' ] ],
+				[ OPTION, [ 'post' ] ],
+			] ),
+			// Ordine manuale Bravo, Charlie, Alpha; by date Alpha, Charlie, Bravo.
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Alpha`, post_status: 'publish', post_date: '1999-01-30 10:00:00', menu_order: 2 } ),
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Bravo`, post_status: 'publish', post_date: '1999-01-10 10:00:00', menu_order: 0 } ),
+			createPostOperation( 'post', { post_title: `${ KEYWORD } Charlie`, post_status: 'publish', post_date: '1999-01-20 10:00:00', menu_order: 1 } ),
+		] );
 	} );
 
-	test.afterEach( () => {
-		deletePosts( posts );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+	test.afterEach( async () => {
+		await runFixtures( [
+			deletePostsOperation( posts ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	/**
 	 * Creates a published page holding a Query Loop block; deleted with the posts after the test.
 	 *
 	 * @param {Record<string, any>} query The block's `query` attribute, on top of the defaults.
-	 * @return {number} Page ID.
+	 * @return {Promise<number>} Page ID.
 	 */
-	function createLoopPage( query ) {
-		const id = createPost( 'page', { post_title: 'Query Loop fixture', post_status: 'publish', post_content: queryLoop( query ) } );
+	async function createLoopPage( query ) {
+		const id = await createPost( 'page', { post_title: 'Query Loop fixture', post_status: 'publish', post_content: queryLoop( query ) } );
 		posts.push( id );
 		return id;
 	}
 
 	test( 'is off by default and leaves an existing loop in its order', async ( { page } ) => {
-		const id = createLoopPage( {} );
+		const id = await createLoopPage( {} );
 
 		await page.goto( `/?page_id=${ id }` );
 		await expect( page.locator( LOOP_TITLES ) ).toHaveText( DATE_ORDER );
@@ -140,7 +145,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'switched on, shows the ordine manuale in the preview and on the front end', async ( { page } ) => {
-		const id = createLoopPage( {} );
+		const id = await createLoopPage( {} );
 
 		await editQueryLoop( page, id );
 		await page.getByRole( 'checkbox', { name: 'Manual order' } ).check();
@@ -160,7 +165,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'switched off, brings the loop back to the date order', async ( { page } ) => {
-		const id = createLoopPage( { orderBy: 'manual' } );
+		const id = await createLoopPage( { orderBy: 'manual' } );
 
 		await editQueryLoop( page, id );
 		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
@@ -172,7 +177,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'is hidden, and the date order restored, when the user makes the loop inherit the query', async ( { page } ) => {
-		const id = createLoopPage( { orderBy: 'manual' } );
+		const id = await createLoopPage( { orderBy: 'manual' } );
 
 		await editQueryLoop( page, id );
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeChecked();
@@ -183,7 +188,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'is hidden, and the date order restored, when the user picks a post type that is not ordinabile', async ( { page } ) => {
-		const id = createLoopPage( { orderBy: 'manual' } );
+		const id = await createLoopPage( { orderBy: 'manual' } );
 
 		await editQueryLoop( page, id );
 		await expect( page.getByRole( 'checkbox', { name: 'Manual order' } ) ).toBeChecked();
@@ -194,7 +199,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'is hidden for a post type that is not ordinabile', async ( { page } ) => {
-		const id = createLoopPage( { postType: 'page' } );
+		const id = await createLoopPage( { postType: 'page' } );
 
 		await editQueryLoop( page, id );
 
@@ -203,11 +208,11 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'leaves a saved loop as it is when its post type stopped being ordinabile', async ( { page } ) => {
-		const id = createLoopPage( { orderBy: 'manual' } );
+		const id = await createLoopPage( { orderBy: 'manual' } );
 		// Posts stop being ordinabile; Books still are, so the editor script loads.
 		// Marked as initialized, so enabling Books doesn't renumber the site's Books.
-		restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book' ] );
-		restoreOption( OPTION, [ 'sco_book' ] );
+		await restoreOption( INITIALIZED_OPTION, [ 'post', 'sco_book' ] );
+		await restoreOption( OPTION, [ 'sco_book' ] );
 
 		await page.goto( `/?page_id=${ id }` );
 		await expect( page.locator( LOOP_TITLES ) ).toHaveText( DATE_ORDER );
@@ -224,7 +229,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 	} );
 
 	test( 'switches off when another "Order by" option is picked', async ( { page } ) => {
-		const id = createLoopPage( { orderBy: 'manual' } );
+		const id = await createLoopPage( { orderBy: 'manual' } );
 
 		await editQueryLoop( page, id );
 		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );

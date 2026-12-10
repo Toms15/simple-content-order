@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOption, readOptions, restoreOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPost, deletePostsOperation, readMenuOrdersOperation, restoreMenuOrdersOperation } = require( './utils/posts' );
 
 const OPTION = 'sortline_post_types';
 const INITIALIZED_OPTION = 'sortline_initialized_post_types';
@@ -47,23 +48,25 @@ async function setBooksSortable( page, checked ) {
 
 test.describe( "Pausa dell'ordinamento", () => {
 	/** @type {Record<string, any>} */
-	const options = {};
+	let options = {};
 	/** @type {Record<string, number>} */
 	let books;
 	/** @type {number[]} */
 	let created = [];
 
-	test.beforeAll( () => {
-		for ( const name of [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] ) {
-			options[ name ] = readOption( name );
-		}
+	test.beforeAll( async () => {
+		options = await readOptions( [ OPTION, INITIALIZED_OPTION, PAUSES_OPTION ] );
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, [ 'sco_book' ] );
-		restoreOption( OPTION, [ 'sco_book' ] );
-		restoreOption( PAUSES_OPTION, null );
-		books = readMenuOrders( 'sco_book' );
+	test.beforeEach( async () => {
+		[ , , , books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, [ 'sco_book' ] ],
+				[ OPTION, [ 'sco_book' ] ],
+				[ PAUSES_OPTION, null ],
+			] ),
+			readMenuOrdersOperation( 'sco_book' ),
+		] );
 		created = [];
 	} );
 
@@ -73,37 +76,34 @@ test.describe( "Pausa dell'ordinamento", () => {
 		if ( await activate.count() ) {
 			await activate.click();
 		}
-		deletePosts( created );
-		restoreMenuOrders( books );
+		await runFixtures( [ deletePostsOperation( created ), restoreMenuOrdersOperation( books ) ] );
 	} );
 
-	test.afterAll( () => {
-		for ( const [ name, value ] of Object.entries( options ) ) {
-			restoreOption( name, value );
-		}
+	test.afterAll( async () => {
+		await restoreOptions( Object.entries( options ) );
 	} );
 
 	test( 'posts created while the plugin is inactive go first when it is activated again', async ( { page } ) => {
-		const before = createPost( 'sco_book', { post_title: 'Before the pause', post_status: 'publish' } );
+		const before = await createPost( 'sco_book', { post_title: 'Before the pause', post_status: 'publish' } );
 		created.push( before );
 		const order = await listedBooks( page );
 		expect( order[ 0 ] ).toBe( before );
 
 		await togglePlugin( page, 'deactivate' );
-		const older = createPost( 'sco_book', { post_title: 'Created while inactive, older', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
-		const newer = createPost( 'sco_book', { post_title: 'Created while inactive, newer', post_status: 'publish' } );
+		const older = await createPost( 'sco_book', { post_title: 'Created while inactive, older', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
+		const newer = await createPost( 'sco_book', { post_title: 'Created while inactive, newer', post_status: 'publish' } );
 		created.push( older, newer );
 		await togglePlugin( page, 'activate' );
 
 		expect( await listedBooks( page ) ).toEqual( [ newer, older, ...order ] );
-		expect( readOption( PAUSES_OPTION ) ).toEqual( [] );
+		expect( await readOption( PAUSES_OPTION ) ).toEqual( [] );
 	} );
 
 	test( 'posts created while the post type is out of the settings go first when it is ticked again', async ( { page } ) => {
 		const order = await listedBooks( page );
 
 		await setBooksSortable( page, false );
-		const during = createPost( 'sco_book', { post_title: 'Created while out of the settings', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
+		const during = await createPost( 'sco_book', { post_title: 'Created while out of the settings', post_status: 'publish', post_date: '2001-01-01 10:00:00' } );
 		created.push( during );
 		await setBooksSortable( page, true );
 

@@ -1,8 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders } = require( './utils/posts' );
+const { runFixture } = require( './utils/fixtures' );
+const { readOption, readOptions, restoreOption, restoreOptions } = require( './utils/options' );
+const { createPosts, deletePosts, readMenuOrders, updatePost } = require( './utils/posts' );
 const { ZIP_INSTALL_DIR, ZIP_INSTALL_OPTION, ZIP_INSTALL_ROW, build, installZipThroughAdmin, removeZipInstall } = require( './utils/zip-install' );
 
 const OPTION = 'sortline_post_types';
@@ -11,10 +11,10 @@ const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 /**
  * Lists the names of the options starting with the plugin prefix.
  *
- * @return {string[]}
+ * @return {Promise<string[]>}
  */
 function prefixedOptions() {
-	return JSON.parse( wpCli( [ 'option', 'list', '--search=sortline_*', '--field=option_name', '--format=json' ] ) ).sort();
+	return runFixture( 'list_options', { prefix: 'sortline_' } );
 }
 
 // The working copy is mapped into wp-env, so deleting it would delete the repository: the
@@ -25,40 +25,40 @@ test.describe( 'Uninstall', () => {
 	/** @type {number[]} */
 	let books = [];
 
-	test.beforeEach( () => {
-		removeZipInstall();
-		savedOptions = { [ INITIALIZED_OPTION ]: readOption( INITIALIZED_OPTION ), [ OPTION ]: readOption( OPTION ) };
+	test.beforeEach( async () => {
+		await removeZipInstall();
+		savedOptions = await readOptions( [ INITIALIZED_OPTION, OPTION ] );
 		books = [];
 	} );
 
-	test.afterEach( () => {
-		deletePosts( books );
+	test.afterEach( async () => {
+		await deletePosts( books );
 		// The record of initialized post types first, so restoring the post types seeds no order.
-		for ( const [ name, value ] of Object.entries( savedOptions ) ) {
-			restoreOption( name, value );
-		}
-		removeZipInstall();
+		await restoreOptions( Object.entries( savedOptions ) );
+		await removeZipInstall();
 	} );
 
 	test( 'deactivating keeps everything; deleting removes only the plugin options and keeps menu_order', async ( {
 		page,
 	} ) => {
-		// Building, uploading and the many WP-CLI round trips take longer than the default.
+		// Building and uploading the zip take longer than the default.
 		test.setTimeout( 120_000 );
 		build( [ '--zip' ] );
 		await installZipThroughAdmin( page );
 
 		// Use the plugin: Books become ordinabili and get an ordine manuale.
-		books = [ createPost( 'sco_book', { post_title: 'Uninstall A', post_status: 'publish' } ) ];
-		books.push( createPost( 'sco_book', { post_title: 'Uninstall B', post_status: 'publish' } ) );
-		wpCli( [ 'option', 'update', OPTION, '["sco_book"]', '--format=json' ] );
-		wpCli( [ 'post', 'update', String( books[ 0 ] ), '--menu_order=7' ] );
-		const orders = readMenuOrders( 'sco_book' );
+		books = await createPosts( 'sco_book', [
+			{ post_title: 'Uninstall A', post_status: 'publish' },
+			{ post_title: 'Uninstall B', post_status: 'publish' },
+		] );
+		await restoreOption( OPTION, [ 'sco_book' ] );
+		await updatePost( books[ 0 ], { menu_order: 7 } );
+		const orders = await readMenuOrders( 'sco_book' );
 		expect( orders[ books[ 0 ] ] ).toBe( 7 );
-		const options = { [ OPTION ]: readOption( OPTION ), [ INITIALIZED_OPTION ]: readOption( INITIALIZED_OPTION ) };
+		const options = await readOptions( [ OPTION, INITIALIZED_OPTION ] );
 		expect( options[ OPTION ] ).toEqual( [ 'sco_book' ] );
 		expect( options[ INITIALIZED_OPTION ] ).toContain( 'sco_book' );
-		const blogname = wpCli( [ 'option', 'get', 'blogname' ] );
+		const blogname = await readOption( 'blogname' );
 
 		// Deactivation removes nothing.
 		await page.goto( '/wp-admin/plugins.php' );
@@ -66,9 +66,9 @@ test.describe( 'Uninstall', () => {
 		await row.locator( '.deactivate a' ).click();
 		await expect( page.locator( '#message' ) ).toContainText( 'Plugin deactivated.' );
 		await expect( row ).toHaveClass( /\binactive\b/ );
-		expect( readOption( OPTION ) ).toEqual( options[ OPTION ] );
-		expect( readOption( INITIALIZED_OPTION ) ).toEqual( options[ INITIALIZED_OPTION ] );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( orders );
+		expect( await readOption( OPTION ) ).toEqual( options[ OPTION ] );
+		expect( await readOption( INITIALIZED_OPTION ) ).toEqual( options[ INITIALIZED_OPTION ] );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( orders );
 
 		// Deleting the plugin removes its options and nothing else.
 		// One request must find the plugin and delete it: a repeat for a copy already gone
@@ -90,16 +90,16 @@ test.describe( 'Uninstall', () => {
 		expect( body.data.pluginName ).toBe( 'Sortline' );
 		await expect( page.locator( '.plugin-deleted-tr' ) ).toHaveText( 'Sortline was successfully deleted.' );
 		expect( deleteRequests ).toHaveLength( 1 );
-		wpCli( [ 'cache', 'flush' ] );
-		expect( JSON.parse( wpCli( [ 'plugin', 'list', '--field=name', '--format=json' ] ) ) ).not.toContain( ZIP_INSTALL_DIR );
+		// A fresh request, which reads the plugins from the disk with no cache.
+		expect( await runFixture( 'list_plugins' ) ).not.toContain( ZIP_INSTALL_DIR );
 
-		expect( readOption( OPTION ) ).toBeNull();
-		expect( readOption( INITIALIZED_OPTION ) ).toBeNull();
+		expect( await readOption( OPTION ) ).toBeNull();
+		expect( await readOption( INITIALIZED_OPTION ) ).toBeNull();
 		// The fixtures' options share the prefix but belong to another plugin: they stay.
-		const remaining = prefixedOptions();
+		const remaining = await prefixedOptions();
 		expect( remaining.filter( ( name ) => ! name.startsWith( 'sortline_fixtures_' ) ) ).toEqual( [] );
 		expect( remaining ).toContain( ZIP_INSTALL_OPTION );
-		expect( wpCli( [ 'option', 'get', 'blogname' ] ) ).toBe( blogname );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( orders );
+		expect( await readOption( 'blogname' ) ).toBe( blogname );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( orders );
 	} );
 } );

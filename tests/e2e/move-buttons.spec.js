@@ -1,7 +1,8 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptionsOperations } = require( './utils/options' );
+const { createPostOperation, deletePostsOperation, readMenuOrders, readMenuOrdersOperation, restoreMenuOrdersOperation } = require( './utils/posts' );
 const { drag } = require( './utils/drag' );
 
 const OPTION = 'sortline_post_types';
@@ -77,27 +78,34 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 	/** @type {number[]} */
 	let books = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
-		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = readMenuOrders( 'sco_book' );
-		// First in the list, ahead of the site's other Books.
-		books = TITLES.map( ( title, index ) =>
-			createPost( 'sco_book', { post_title: title, post_status: 'publish', menu_order: -400 + index * 100 } )
-		);
+	test.beforeEach( async () => {
+		[ , , menuOrders, ...books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			// Saving renumbers every Book of the site, not only the ones the test creates.
+			readMenuOrdersOperation( 'sco_book' ),
+			// First in the list, ahead of the site's other Books.
+			...TITLES.map( ( title, index ) =>
+				createPostOperation( 'sco_book', { post_title: title, post_status: 'publish', menu_order: -400 + index * 100 } )
+			),
+		] );
 	} );
 
-	test.afterEach( () => {
-		deletePosts( books );
-		restoreMenuOrders( menuOrders );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+	test.afterEach( async () => {
+		await runFixtures( [
+			deletePostsOperation( books ),
+			restoreMenuOrdersOperation( menuOrders ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	test( 'every row has both buttons, disabled only at the ends of the list', async ( { page } ) => {
@@ -265,7 +273,7 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( [ bravo, alpha, charlie, delta ] );
 		await expect( save ).toBeEnabled();
 		expect( requests ).toHaveLength( 0 );
-		expect( readMenuOrders( 'sco_book' )[ alpha ] ).toBe( -400 );
+		expect( ( await readMenuOrders( 'sco_book' ) )[ alpha ] ).toBe( -400 );
 
 		// Leaving asks first, and staying keeps the changes.
 		await page.locator( `${ ROWS }[data-id="${ alpha }"] a.sortline-item-edit` ).click();
@@ -287,7 +295,7 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		await expect( save ).toBeDisabled();
 		expect( requests ).toHaveLength( 1 );
-		const stored = readMenuOrders( 'sco_book' );
+		const stored = await readMenuOrders( 'sco_book' );
 		expect( expected.map( ( id ) => stored[ id ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 		// A new move hides the "Order saved." message, as a drag does.
@@ -440,7 +448,7 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 		expect( ( await listedIds( page ) ).at( -1 ) ).toBe( alpha );
 		await expect( save ).toBeEnabled();
 		expect( requests ).toHaveLength( 0 );
-		expect( readMenuOrders( 'sco_book' )[ alpha ] ).toBe( -400 );
+		expect( ( await readMenuOrders( 'sco_book' ) )[ alpha ] ).toBe( -400 );
 
 		// Leaving asks first.
 		await page.locator( `${ ROWS }[data-id="${ bravo }"] a.sortline-item-edit` ).click();
@@ -459,7 +467,7 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 		await save.click();
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		expect( requests ).toHaveLength( 1 );
-		const stored = readMenuOrders( 'sco_book' );
+		const stored = await readMenuOrders( 'sco_book' );
 		expect( expected.map( ( id ) => stored[ id ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 		await page.goto( BOOKS_URL );

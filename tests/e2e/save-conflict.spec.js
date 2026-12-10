@@ -1,8 +1,19 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
-const { wpCli } = require( './utils/wp-cli' );
-const { readOption, restoreOption } = require( './utils/options' );
-const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
+const { runFixture, runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptionsOperations } = require( './utils/options' );
+const {
+	createPost,
+	createPostOperation,
+	deletePosts,
+	deletePostsOperation,
+	postField,
+	readMenuOrders,
+	readMenuOrdersOperation,
+	restoreMenuOrdersOperation,
+	updatePost,
+} = require( './utils/posts' );
+const { createUser, deleteUser } = require( './utils/users' );
 const { drag } = require( './utils/drag' );
 
 const OPTION = 'sortline_post_types';
@@ -52,17 +63,14 @@ async function clickSave( page ) {
  * Reads the stored menu_order of some posts.
  *
  * @param {number[]} ids
- * @return {number[]} menu_order, in the same order; undefined for a post that is gone.
+ * @return {Promise<number[]>} menu_order, in the same order; undefined for a post that is gone.
  */
-function storedOrders( ids ) {
-	const stored = readMenuOrders( 'sco_book' );
+async function storedOrders( ids ) {
+	const stored = await readMenuOrders( 'sco_book' );
 	return ids.map( ( id ) => stored[ id ] );
 }
 
 test.describe( 'Pagina Ordina: a save is refused when the order changed since the page was opened', () => {
-	// Every step outside the browser is a WP-CLI call in the wp-env container, about a second each.
-	test.describe.configure( { timeout: 120_000 } );
-
 	/** @type {any} */
 	let sortable;
 	/** @type {any} */
@@ -74,28 +82,35 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 	/** @type {number[]} Posts a test creates on top of the Books, deleted after it. */
 	let extra = [];
 
-	test.beforeAll( () => {
-		sortable = readOption( OPTION );
-		initialized = readOption( INITIALIZED_OPTION );
+	test.beforeAll( async () => {
+		( { [ OPTION ]: sortable, [ INITIALIZED_OPTION ]: initialized } = await readOptions( [ OPTION, INITIALIZED_OPTION ] ) );
 	} );
 
-	test.beforeEach( () => {
-		restoreOption( INITIALIZED_OPTION, SORTABLE );
-		restoreOption( OPTION, SORTABLE );
-		// Saving renumbers every Book of the site, not only the ones the test creates.
-		menuOrders = readMenuOrders( 'sco_book' );
-		// First in the list, ahead of the site's other Books.
-		books = [ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) =>
-			createPost( 'sco_book', { post_title: `Conflict ${ title }`, post_status: 'publish', menu_order: -400 + index * 100 } )
-		);
+	test.beforeEach( async () => {
+		[ , , menuOrders, ...books ] = await runFixtures( [
+			...restoreOptionsOperations( [
+				[ INITIALIZED_OPTION, SORTABLE ],
+				[ OPTION, SORTABLE ],
+			] ),
+			// Saving renumbers every Book of the site, not only the ones the test creates.
+			readMenuOrdersOperation( 'sco_book' ),
+			// First in the list, ahead of the site's other Books.
+			...[ 'Alpha', 'Bravo', 'Charlie', 'Delta' ].map( ( title, index ) =>
+				createPostOperation( 'sco_book', { post_title: `Conflict ${ title }`, post_status: 'publish', menu_order: -400 + index * 100 } )
+			),
+		] );
 		extra = [];
 	} );
 
-	test.afterEach( () => {
-		deletePosts( [ ...books, ...extra ] );
-		restoreMenuOrders( menuOrders );
-		restoreOption( OPTION, sortable );
-		restoreOption( INITIALIZED_OPTION, initialized );
+	test.afterEach( async () => {
+		await runFixtures( [
+			deletePostsOperation( [ ...books, ...extra ] ),
+			restoreMenuOrdersOperation( menuOrders ),
+			...restoreOptionsOperations( [
+				[ OPTION, sortable ],
+				[ INITIALIZED_OPTION, initialized ],
+			] ),
+		] );
 	} );
 
 	/**
@@ -148,7 +163,7 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 
 	test( 'another user\'s save meanwhile: refused, nothing written, the changes stay on screen', async ( { page, browser } ) => {
 		const [ alpha, bravo, charlie, delta ] = books;
-		wpCli( [ 'user', 'create', EDITOR.login, `${ EDITOR.login }@example.org`, '--role=editor', `--user_pass=${ EDITOR.password }` ] );
+		await createUser( EDITOR.login, 'editor', EDITOR.password );
 		const editorContext = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		try {
 			// The admin opens the page and starts moving rows.
@@ -170,17 +185,17 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 			expect( await clickSave( editor ) ).toBe( 200 );
 			await expect( editor.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 			const editorOrder = [ bravo, charlie, alpha, delta ];
-			expect( storedOrders( editorOrder ) ).toEqual( [ 0, 1, 2, 3 ] );
+			expect( await storedOrders( editorOrder ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 			// The admin's save is refused and writes nothing.
-			const before = readMenuOrders( 'sco_book' );
+			const before = await readMenuOrders( 'sco_book' );
 			expect( await clickSave( page ) ).toBe( 409 );
-			expect( readMenuOrders( 'sco_book' ) ).toEqual( before );
+			expect( await readMenuOrders( 'sco_book' ) ).toEqual( before );
 
 			await expectConflict( page, [ delta, alpha, bravo, charlie ], editorOrder );
 		} finally {
 			await editorContext.close();
-			wpCli( [ 'user', 'delete', EDITOR.login, '--yes' ] );
+			await deleteUser( EDITOR.login );
 		}
 	} );
 
@@ -190,14 +205,14 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 		await moveBefore( page, delta, alpha );
 
 		// Created through WordPress, it goes first with the lowest menu_order minus one; no other post changes.
-		const created = createPost( 'sco_book', { post_title: 'Conflict created meanwhile', post_status: 'publish' } );
+		const created = await createPost( 'sco_book', { post_title: 'Conflict created meanwhile', post_status: 'publish' } );
 		extra.push( created );
-		expect( storedOrders( books ) ).toEqual( [ -400, -300, -200, -100 ] );
-		expect( storedOrders( [ created ] )[ 0 ] ).toBeLessThan( -400 );
+		expect( await storedOrders( books ) ).toEqual( [ -400, -300, -200, -100 ] );
+		expect( ( await storedOrders( [ created ] ) )[ 0 ] ).toBeLessThan( -400 );
 
-		const before = readMenuOrders( 'sco_book' );
+		const before = await readMenuOrders( 'sco_book' );
 		expect( await clickSave( page ) ).toBe( 409 );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( before );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( before );
 
 		await expectConflict( page, [ delta, alpha, bravo, charlie ], [ created, alpha, bravo, charlie, delta ] );
 	} );
@@ -207,13 +222,13 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 		await page.goto( BOOKS_URL );
 		await moveBefore( page, delta, alpha );
 
-		// WP-CLI won't trash a post type without the trash in its UI; WordPress itself does.
-		wpCli( [ 'eval', `wp_trash_post( ${ bravo } );` ] );
-		expect( wpCli( [ 'post', 'get', String( bravo ), '--field=post_status' ] ) ).toBe( 'trash' );
+		// wp_trash_post() itself: `wp post delete` won't trash a post type without the trash in its UI.
+		await runFixture( 'trash_post', { id: bravo } );
+		expect( await postField( bravo, 'post_status' ) ).toBe( 'trash' );
 
-		const before = readMenuOrders( 'sco_book' );
+		const before = await readMenuOrders( 'sco_book' );
 		expect( await clickSave( page ) ).toBe( 409 );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( before );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( before );
 
 		await expectConflict( page, [ delta, alpha, bravo, charlie ], [ alpha, charlie, delta ] );
 	} );
@@ -223,11 +238,11 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 		await page.goto( BOOKS_URL );
 		await moveBefore( page, delta, alpha );
 
-		deletePosts( [ charlie ] );
+		await deletePosts( [ charlie ] );
 
-		const before = readMenuOrders( 'sco_book' );
+		const before = await readMenuOrders( 'sco_book' );
 		expect( await clickSave( page ) ).toBe( 409 );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( before );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( before );
 
 		await expectConflict( page, [ delta, alpha, bravo ], [ alpha, bravo, delta ] );
 	} );
@@ -235,19 +250,22 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 	test( 'a post brought back into the list meanwhile: refused, nothing written', async ( { page } ) => {
 		const [ alpha, bravo, charlie, delta ] = books;
 		// In the trash when the page opens, so not listed.
-		const restored = createPost( 'sco_book', { post_title: 'Conflict restored meanwhile', post_status: 'trash', menu_order: -1000 } );
+		const restored = await createPost( 'sco_book', { post_title: 'Conflict restored meanwhile', post_status: 'trash', menu_order: -1000 } );
 		extra.push( restored );
 		await page.goto( BOOKS_URL );
 		expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( books );
 		await moveBefore( page, delta, alpha );
 
 		// Restored from the trash: the set of posts the list shows changes, no menu_order does.
-		wpCli( [ 'eval', `wp_untrash_post( ${ restored } ); wp_publish_post( ${ restored } );` ] );
-		expect( storedOrders( [ restored, ...books ] ) ).toEqual( [ -1000, -400, -300, -200, -100 ] );
+		await runFixtures( [
+			{ op: 'untrash_post', id: restored },
+			{ op: 'publish_post', id: restored },
+		] );
+		expect( await storedOrders( [ restored, ...books ] ) ).toEqual( [ -1000, -400, -300, -200, -100 ] );
 
-		const before = readMenuOrders( 'sco_book' );
+		const before = await readMenuOrders( 'sco_book' );
 		expect( await clickSave( page ) ).toBe( 409 );
-		expect( readMenuOrders( 'sco_book' ) ).toEqual( before );
+		expect( await readMenuOrders( 'sco_book' ) ).toEqual( before );
 
 		await expectConflict( page, [ delta, alpha, bravo, charlie ], [ restored, alpha, bravo, charlie, delta ] );
 	} );
@@ -257,19 +275,19 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 		await page.goto( BOOKS_URL );
 
 		// Changes that leave the order alone: another post type's post, and a Book's status.
-		extra.push( createPost( 'post', { post_title: 'Conflict unrelated post', post_status: 'publish' } ) );
-		wpCli( [ 'post', 'update', String( charlie ), '--post_status=draft' ] );
+		extra.push( await createPost( 'post', { post_title: 'Conflict unrelated post', post_status: 'publish' } ) );
+		await updatePost( charlie, { post_status: 'draft' } );
 
 		await moveBefore( page, delta, alpha );
 		expect( await clickSave( page ) ).toBe( 200 );
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
-		expect( storedOrders( [ delta, alpha, bravo, charlie ] ) ).toEqual( [ 0, 1, 2, 3 ] );
+		expect( await storedOrders( [ delta, alpha, bravo, charlie ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 		// A second save from the same page starts from the order just saved.
 		await moveBefore( page, charlie, delta );
 		expect( await clickSave( page ) ).toBe( 200 );
 		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
-		expect( storedOrders( [ charlie, delta, alpha, bravo ] ) ).toEqual( [ 0, 1, 2, 3 ] );
+		expect( await storedOrders( [ charlie, delta, alpha, bravo ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 		await expect( page.getByRole( 'button', { name: 'Save order' } ) ).toBeDisabled();
 
 		await page.reload();

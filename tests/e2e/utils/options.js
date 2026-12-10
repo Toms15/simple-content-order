@@ -1,19 +1,25 @@
 // @ts-check
-const { wpCli } = require( './wp-cli' );
+const { runFixture, runFixtures } = require( './fixtures' );
 
 /**
  * Reads an option straight from the database.
  *
  * @param {string} name Option name.
- * @return {any} Stored value, or null when the option does not exist.
+ * @return {Promise<any>} Stored value, or null when the option does not exist.
  */
 function readOption( name ) {
-	// `option get` would return the registered default for a missing option.
-	const rows = JSON.parse( wpCli( [ 'option', 'list', `--search=${ name }`, '--format=json' ] ) );
-	if ( ! rows.length ) {
-		return null;
-	}
-	return JSON.parse( wpCli( [ 'option', 'get', name, '--format=json' ] ) );
+	return runFixture( 'read_option', { name } );
+}
+
+/**
+ * Reads several options in one request.
+ *
+ * @param {string[]} names Option names.
+ * @return {Promise<Record<string, any>>} Stored values keyed by name, null for a missing option.
+ */
+async function readOptions( names ) {
+	const values = await runFixtures( names.map( ( name ) => ( { op: 'read_option', name } ) ) );
+	return Object.fromEntries( names.map( ( name, index ) => [ name, values[ index ] ] ) );
 }
 
 /**
@@ -21,13 +27,30 @@ function readOption( name ) {
  *
  * @param {string} name  Option name.
  * @param {any}    value Value to restore; null deletes the option.
+ * @return {Promise<void>}
  */
-function restoreOption( name, value ) {
-	if ( value === null ) {
-		wpCli( [ 'option', 'delete', name ] );
-	} else {
-		wpCli( [ 'option', 'update', name, JSON.stringify( value ), '--format=json' ] );
-	}
+async function restoreOption( name, value ) {
+	await restoreOptions( [ [ name, value ] ] );
 }
 
-module.exports = { readOption, restoreOption };
+/**
+ * Puts several options back in one request, in the order given.
+ *
+ * @param {Array<[string, any]>} entries Option names and values; a null value deletes the option.
+ * @return {Promise<void>}
+ */
+async function restoreOptions( entries ) {
+	await runFixtures( restoreOptionsOperations( entries ) );
+}
+
+/**
+ * Turns options to restore into operations, to run with others in one runFixtures() request.
+ *
+ * @param {Array<[string, any]>} entries Option names and values; a null value deletes the option.
+ * @return {Array<{ op: string } & Record<string, any>>}
+ */
+function restoreOptionsOperations( entries ) {
+	return entries.map( ( [ name, value ] ) => ( { op: 'restore_option', name, value } ) );
+}
+
+module.exports = { readOption, readOptions, restoreOption, restoreOptions, restoreOptionsOperations };

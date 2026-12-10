@@ -18,18 +18,18 @@ Choose the **sortable post types** in Tools > Content Order, then open **Reorder
 
 ## Features
 
-- A **Reorder** screen under the menu of every sortable post type, listing its content in every status but trashed: published, scheduled, draft, pending, private.
-- Move items by **drag and drop**, or with the arrow buttons (to the top, up, down, to the bottom). The buttons work from the keyboard, and screen readers hear the new position after each move.
+- **Reorder screen** under the menu of every sortable post type, listing its content in every status but trashed: published, scheduled, draft, pending, private.
+- **Drag and drop**, or move an item with the arrow buttons (to the top, up, down, to the bottom). The buttons work from the keyboard, and screen readers hear the new position after each move.
 - **Reset order** puts the content back in publication date order, newest first; like any other change, it counts once you save it.
-- Safe saves: if someone else changed the order after you opened the screen, nothing is saved and you are asked to reload, so their work is never overwritten.
-- Any non-hierarchical post type: posts and custom post types, including those shown in another plugin's menu.
-- Followed by the admin list, archives, taxonomy archives, the blog home and any `new WP_Query` without `orderby`; queries that ask for another order keep it.
-- Asked for by name with `'orderby' => 'manual'` in `WP_Query` and `get_posts()`, or `?orderby=manual` in the REST API.
-- A **Manual order** toggle in the settings of the **Query Loop** block.
-- New posts go first, however they are created, without touching the order of the others.
-- Sticky posts stay where the manual order puts them.
-- Nothing locked in: the order is stored in each post's `menu_order`, a WordPress field. Deactivating the plugin removes nothing; deleting it removes only its settings.
-- Multisite ready, translation ready (Italian included), no external requests and no tracking.
+- **Safe saves**: if someone else changed the order after you opened the screen, nothing is saved and you are asked to reload, so their work is never overwritten.
+- **Any non-hierarchical post type**: posts and custom post types, including those shown in another plugin's menu.
+- **Followed where you expect it**: the admin list, archives, taxonomy archives, the blog home and any `new WP_Query` without `orderby`; queries that ask for another order keep it.
+- **Asked for by name**: `'orderby' => 'manual'` in `WP_Query` and `get_posts()`, or `?orderby=manual` in the REST API.
+- **Query Loop block**: a "Manual order" toggle in the block settings.
+- **New posts go first**, however they are created, without touching the order of the others.
+- **Sticky posts** stay where the manual order puts them.
+- **Nothing locked in**: the order is stored in each post's `menu_order`, a WordPress field. Deactivating the plugin removes nothing; deleting it removes only its settings.
+- **Multisite** ready, translation ready (Italian included), no external requests and no tracking.
 
 ## Screenshots
 
@@ -119,6 +119,8 @@ On a post type that is not sortable the REST API rejects the value as invalid.
 ### Query Loop block
 
 In the block settings, switch on **Manual order**. The toggle shows when the block does not inherit the query and its post type is sortable, and it replaces the block's "Order by" setting: picking an option there switches it off. If the block is made to inherit the query, or its post type is changed to one that is not sortable, it goes back to the date order. A Query Loop block that inherits the query follows the template's query, so on the archive of a sortable post type it already shows the manual order.
+
+If the post type stops being sortable after the block was saved, the block keeps its setting: on the front end it shows the date order until the post type is sortable again, and in the editor its preview lists no posts while a warning in the block settings explains why (when no post type at all is sortable, the plugin adds nothing to the editor, so there is no warning). Pick an option in "Order by" to save the block with another order.
 
 ### Where the order is stored
 

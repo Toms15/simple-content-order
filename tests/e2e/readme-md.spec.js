@@ -11,6 +11,7 @@ const { BUILD_DIR, ROOT, ZIP, build } = require( './utils/zip-install' );
 const README_MD = path.join( ROOT, 'README.md' );
 const README = fs.existsSync( README_MD ) ? fs.readFileSync( README_MD, 'utf8' ) : '';
 const README_TXT = fs.readFileSync( path.join( ROOT, 'readme.txt' ), 'utf8' );
+const MAIN_FILE = fs.readFileSync( path.join( ROOT, 'sortline.php' ), 'utf8' );
 
 const WPORG = 'https://wordpress.org/plugins/sortline/';
 
@@ -109,12 +110,18 @@ test.describe( 'README.md', () => {
 		expect( section( 'Licence' ) ).toContain( txtHeader( 'License URI' ) );
 	} );
 
-	test( 'lists the features readme.txt lists', () => {
+	test( 'lists the features readme.txt lists, by the same names and in the same order', () => {
+		// The bold name each feature bullet starts with.
+		const names = ( text, bullet ) =>
+			[ ...text.matchAll( new RegExp( `^\\${ bullet } \\*\\*([^*]+)\\*\\*`, 'gm' ) ) ].map( ( match ) => match[ 1 ] );
+		const txtFeatures = README_TXT.match( /^= Features =\n([\s\S]*?)(?=^= |^== )/m )?.[ 1 ] ?? '';
+		const fromTxt = names( txtFeatures, '*' );
+		expect( fromTxt.length ).toBeGreaterThanOrEqual( 5 );
+		expect( fromTxt.length, 'every readme.txt feature starts with a bold name' ).toBe( txtFeatures.match( /^\* /gm )?.length );
+
 		const features = section( 'Features' );
-		expect( features.match( /^- /gm )?.length ?? 0 ).toBeGreaterThanOrEqual( 5 );
-		for ( const feature of [ 'Reorder', 'drag and drop', 'Reset order', "'orderby' => 'manual'", 'Query Loop', 'menu_order', 'Sticky posts', 'Multisite' ] ) {
-			expect( features.toLowerCase() ).toContain( feature.toLowerCase() );
-		}
+		expect( features.match( /^- /gm )?.length, 'every README.md feature starts with a bold name' ).toBe( names( features, '-' ).length );
+		expect( names( features, '-' ) ).toEqual( fromTxt );
 	} );
 
 	test( 'explains installing from the directory and from a zip', () => {
@@ -136,6 +143,8 @@ test.describe( 'README.md', () => {
 		expect( developers ).toContain( '/wp-json/wp/v2/' );
 		expect( developers ).toContain( 'Manual order' );
 		expect( developers ).toContain( 'Query Loop' );
+		// A saved block whose post type is no longer sortable (readme.txt FAQ).
+		expect( developers ).toMatch( /stops being sortable after the block was saved/ );
 		// Which queries follow the manual order (ADR 0001) and which keep their own.
 		for ( const phrase of [ 'admin list', 'archives', 'blog home', 'without `orderby`', 'searches', 'feeds', 'orderby=date' ] ) {
 			expect( developers ).toContain( phrase );
@@ -158,7 +167,11 @@ test.describe( 'README.md', () => {
 		expect( contributing ).toContain( 'https://github.com/Toms15/sortline/issues' );
 		expect( contributing ).toContain( '[`GLOSSARY.md`](GLOSSARY.md)' );
 		expect( contributing ).toContain( '[`CODING_STANDARDS.md`](CODING_STANDARDS.md)' );
-		expect( contributing ).toMatch( /Stable tag/ );
+		// Every place the release step names, where the version or its notes live.
+		for ( const place of [ '`Version` header', '`VERSION` constant', '`Stable tag`', 'Changelog', 'Upgrade Notice', '`package.json`/`package-lock.json`' ] ) {
+			expect( contributing ).toContain( place );
+		}
+		expect( MAIN_FILE ).toMatch( /^const VERSION\s+=/m );
 	} );
 
 	test( 'links only to files that exist in the repository', () => {

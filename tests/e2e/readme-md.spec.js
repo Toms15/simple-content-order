@@ -174,6 +174,30 @@ test.describe( 'README.md', () => {
 		expect( MAIN_FILE ).toMatch( /^const VERSION\s+=/m );
 	} );
 
+	test( 'explains the tag-based deploy to WordPress.org in the Release subsection', () => {
+		const release = README.match( /^### Release\n([\s\S]*?)(?=^##)/m )?.[ 1 ] ?? '';
+		expect( release ).not.toBe( '' );
+		// A tag X.Y.Z, without a "v", pushed from a commit on main.
+		expect( release ).toMatch( /git tag 1\.2\.3/ );
+		expect( release ).toMatch( /git push origin 1\.2\.3/ );
+		expect( release ).toMatch( /without a "v"/ );
+		expect( release ).toMatch( /commit on `main`/ );
+		// What the deploy workflow does and what release-check verifies.
+		for ( const text of [ '[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)', '`trunk/`', '`tags/<version>/`', '`assets/`', '[`bin/release-check.mjs`](bin/release-check.mjs)', '[`bin/require-on-main.sh`](bin/require-on-main.sh)' ] ) {
+			expect( release ).toContain( text );
+		}
+		const check = release.match( /release-check[\s\S]*?\n\n/ )?.[ 0 ] ?? '';
+		for ( const place of [ '`Version` header', '`VERSION` constant', '`Stable tag`', 'Changelog' ] ) {
+			expect( check, place ).toContain( place );
+		}
+		// The manual dry run, and the environment with the SVN secrets.
+		expect( release ).toContain( 'Run workflow' );
+		expect( release ).toMatch( /dry run[\s\S]*never commits/ );
+		for ( const text of [ '`wordpress-org`', '`SVN_USERNAME`', '`SVN_PASSWORD`' ] ) {
+			expect( release ).toContain( text );
+		}
+	} );
+
 	test( 'links only to files that exist in the repository', () => {
 		const targets = [ ...README.matchAll( /\]\((?!https?:\/\/|#)([^)\s]+)\)/g ) ].map( ( match ) => match[ 1 ] );
 		expect( targets.length ).toBeGreaterThan( 0 );

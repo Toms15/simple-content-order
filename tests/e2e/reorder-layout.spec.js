@@ -366,6 +366,25 @@ test.describe( 'Pagina Ordina: layout', () => {
 			await expect( sidebar.locator( 'svg, .dashicons, img' ) ).toHaveCount( 0 );
 		} );
 
+		test( '"Reset order" looks disabled, not like a live link, until the script enables it', async ( { page } ) => {
+			// Without the script the page keeps it as rendered: disabled.
+			await page.route( '**/assets/js/reorder.js*', ( route ) => route.abort() );
+			await page.goto( BOOKS_URL );
+			const reset = page.getByRole( 'button', { name: 'Reset order', exact: true } );
+			await expect( reset ).toBeDisabled();
+			const look = await reset.evaluate( ( button ) => {
+				const style = window.getComputedStyle( button );
+				return { color: style.color, cursor: style.cursor };
+			} );
+			expect( look ).toEqual( { color: 'rgb(167, 170, 173)', cursor: 'default' } );
+
+			// With it, enabled and a link again.
+			await page.unroute( '**/assets/js/reorder.js*' );
+			await page.goto( BOOKS_URL );
+			await expect( reset ).toBeEnabled();
+			expect( await reset.evaluate( ( button ) => window.getComputedStyle( button ).color ) ).not.toBe( 'rgb(167, 170, 173)' );
+		} );
+
 		test( 'goes above the list below 850px, as a bar that stays in view', async ( { page } ) => {
 			await page.setViewportSize( { width: 800, height: 800 } );
 			await page.goto( BOOKS_URL );

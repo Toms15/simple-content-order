@@ -16,7 +16,7 @@ Simple Content Order lets you decide by hand the sequence of the content of one 
 
 = Credits =
 
-The arrow icons of the Reorder screen are from [Phosphor Icons](https://phosphoricons.com/) (version 2, bold weight), copyright Phosphor Icons, released under the MIT license.
+The arrow icons of the Reorder screen are from [Phosphor Icons](https://phosphoricons.com/) (version 2, bold weight), released under the [MIT license](https://github.com/phosphor-icons/core/blob/main/LICENSE): Copyright (c) 2023 Phosphor Icons.
 
 == Frequently Asked Questions ==
 

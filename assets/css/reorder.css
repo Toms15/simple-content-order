@@ -61,6 +61,12 @@
 	background: #f6f7f7;
 }
 
+/* Disabled until the script runs: faded, not a live link. */
+.simple-content-order-reset-action .button-link:disabled {
+	color: #a7aaad;
+	cursor: default;
+}
+
 /*
  * Notice: above the list, a band that stays in view while there is a message,
  * so the outcome of a save shows wherever the list is scrolled to.

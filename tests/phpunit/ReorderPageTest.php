@@ -603,10 +603,19 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '@font-face', $css );
 		$this->assertStringNotContainsString( 'url(', $css );
 		$this->assertStringNotContainsString( 'dashicons', $css );
-		$this->assertSame( array( 'css', 'js' ), array_values( array_diff( scandir( $root . '/assets' ), array( '.', '..' ) ) ) );
+		// No icon or font file anywhere under assets/.
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root . '/assets', \FilesystemIterator::SKIP_DOTS ) );
+		$found = array();
+		foreach ( $files as $file ) {
+			if ( in_array( strtolower( $file->getExtension() ), array( 'svg', 'woff', 'woff2', 'ttf', 'eot', 'otf' ), true ) ) {
+				$found[] = $file->getPathname();
+			}
+		}
+		$this->assertSame( array(), $found );
 
 		$readme = (string) file_get_contents( $root . '/readme.txt' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file read in a test.
-		$this->assertMatchesRegularExpression( '/Phosphor Icons.*MIT license/', $readme );
+		$this->assertMatchesRegularExpression( '/Phosphor Icons.*MIT license.*Copyright \\(c\\) 2023 Phosphor Icons/', $readme );
+		$this->assertStringContainsString( 'https://github.com/phosphor-icons/core/blob/main/LICENSE', $readme );
 	}
 
 	/**

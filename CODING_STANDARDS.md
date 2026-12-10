@@ -8,6 +8,19 @@ Rules that every change to Sortline must follow. Reviewers apply them to every P
 - `phpcs:ignore` / `phpcs:disable` only for a single named sniff, with a `--` reason on the same line. Never disable a whole standard.
 - Plugin Check runs on what ships: `npm run build` copies the git-tracked files minus `.distignore` into `build/sortline/`, and Plugin Check checks that folder. A new development-only file or folder goes into `.distignore`, never into the distributed plugin.
 
+## Local hooks
+
+`npm install` / `npm ci` installs git hooks with [Lefthook](https://lefthook.dev) (`lefthook.yml`, through the `prepare` script):
+
+- **pre-commit** runs PHPCS on the staged PHP files only; a commit with no PHP file staged runs no check.
+- **pre-push** runs PHPCS, Plugin Check and PHPUnit (single site and multisite), starting wp-env first if it is not running; it leaves wp-env running, so stop it with `npm run env:stop` when done. Playwright does not run here: run the full `npm test` locally before opening a PR.
+- Personal overrides go in `lefthook-local.yml`, which git ignores.
+- Skip them for a single command with `LEFTHOOK=0` (e.g. `LEFTHOOK=0 git push`) or `--no-verify`. CI sets `LEFTHOOK=0`, so they never run there.
+
+## CI
+
+`.github/workflows/test.yml` runs `npm test` on every pull request, cancelling a run its PR's next push supersedes. It does not run on pushes to `main`, which would repeat the PR's run, so it is the last check before `main`. No path is skipped, documentation included: the suite reads every tracked file (`readme.txt` through Plugin Check and PHPUnit, every file through `tests/e2e/build.spec.js`).
+
 ## PHP
 
 - Target PHP 8.1 and WordPress 6.5: no APIs newer than either (`PHPCompatibilityWP` and `minimum_wp_version` enforce this).

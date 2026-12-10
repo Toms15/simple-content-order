@@ -1,13 +1,19 @@
 name: Test
 
+# Runs on pull requests only: a push to main after the merge would repeat the
+# PR's run. Every PR runs it, whatever it touches: the suite reads every tracked
+# file (readme.txt through Plugin Check and PHPUnit, all of them through
+# tests/e2e/build.spec.js), so no path is safe to skip.
 on:
   pull_request:
-  push:
-    branches: [ main ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+# The local git hooks (lefthook.yml) never run in CI.
+env:
+  LEFTHOOK: 0
 
 jobs:
   test:

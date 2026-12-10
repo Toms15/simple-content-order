@@ -32,6 +32,7 @@ GLOSSARY.md
 README.md
 composer.json
 composer.lock
+lefthook.yml
 package.json
 package-lock.json
 phpcs.xml.dist

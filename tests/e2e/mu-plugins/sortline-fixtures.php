@@ -139,12 +139,17 @@ add_filter( 'query', 'sortline_fixtures_break_save' );
  *
  * One request runs a list of operations in order, so a `beforeEach` costs one
  * HTTP request instead of a WP-CLI process (and a container) per operation.
- * The route exists only where this mu-plugin is loaded, wp-env, and answers only
- * an administrator authenticated with the REST nonce.
+ * The route exists only where this mu-plugin is loaded, wp-env, and only on a
+ * `local` environment (wp-env's default), so a copy of this file elsewhere stays
+ * inert. It answers only an administrator authenticated with the REST nonce.
  *
  * @return void
  */
 function sortline_fixtures_register_route(): void {
+	if ( 'local' !== wp_get_environment_type() ) {
+		return;
+	}
+
 	register_rest_route(
 		'sortline-fixtures/v1',
 		'/run',
@@ -247,15 +252,22 @@ function sortline_fixtures_user( string $login ): WP_User {
 }
 
 /**
- * Deletes a test user and, for good, the posts it owns; a user already gone is skipped.
+ * Deletes a test user and, for good, the posts it owns in every post type; a user
+ * already gone is skipped.
  *
  * A user who opens the dashboard owns the auto-draft of its Quick Draft box, which
- * wp_delete_user() alone would leave in the trash.
+ * wp_delete_user() alone would leave in the trash. Only test users, whose login
+ * starts with `sco_`, can be deleted, so a slip can't remove the admin and its posts.
  *
  * @param string $login User login.
  * @return void
+ * @throws RuntimeException When the login is not a test user's.
  */
 function sortline_fixtures_delete_user( string $login ): void {
+	if ( ! str_starts_with( $login, 'sco_' ) ) {
+		throw new RuntimeException( esc_html( "Refusing to delete \"{$login}\": test user logins start with sco_." ) );
+	}
+
 	$user = get_user_by( 'login', $login );
 	if ( ! $user ) {
 		return;
@@ -264,7 +276,7 @@ function sortline_fixtures_delete_user( string $login ): void {
 	$posts = get_posts(
 		array(
 			'author'           => $user->ID,
-			'post_type'        => 'any',
+			'post_type'        => array_values( get_post_types() ),
 			'post_status'      => array_values( get_post_stati() ),
 			'posts_per_page'   => -1,
 			'fields'           => 'ids',

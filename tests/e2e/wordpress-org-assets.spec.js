@@ -15,6 +15,7 @@ const PNG_SIGNATURE = Buffer.from( [ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0
  */
 const ASSETS = [
 	{
+		// Not provided at this size: derived with `sips -Z 128` from the owner's 512×512 icon.
 		name: 'icon-128x128.png',
 		width: 128,
 		height: 128,

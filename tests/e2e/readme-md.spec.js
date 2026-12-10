@@ -196,6 +196,14 @@ test.describe( 'README.md', () => {
 		for ( const text of [ '`wordpress-org`', '`SVN_USERNAME`', '`SVN_PASSWORD`' ] ) {
 			expect( release ).toContain( text );
 		}
+		// Restricting the environment is the owner's repository setting, not the workflow's.
+		expect( release ).not.toMatch( /`wordpress-org`, limited to version tags/ );
+		expect( release ).toMatch( /owner creates in the repository settings/ );
+		expect( release ).toMatch( /not of this workflow/ );
+		// GitHub keeps one pending run per concurrency group; the stops come before the commit.
+		expect( release ).toContain( 'push one release tag at a time' );
+		expect( release ).toContain( 'Before committing to SVN' );
+		expect( release ).not.toContain( 'Before touching SVN' );
 	} );
 
 	test( 'links only to files that exist in the repository', () => {

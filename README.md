@@ -161,13 +161,13 @@ After changing a translatable string, run `npm run i18n` with wp-env running; se
    git push origin 1.2.3
    ```
 
-Pushing the tag runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which publishes the release to the plugin's WordPress.org SVN repository: the zip built by `npm run zip` goes to `trunk/` and `tags/<version>/`, and `.wordpress-org/` to `assets/`. Releases run one at a time and are never cancelled halfway. Before touching SVN the workflow stops if [`bin/require-on-main.sh`](bin/require-on-main.sh) finds the tagged commit is not on `main`, or if the version does not match, or if that version's tag already exists in SVN.
+Pushing the tag runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which publishes the release to the plugin's WordPress.org SVN repository: the zip built by `npm run zip` goes to `trunk/` and `tags/<version>/`, and `.wordpress-org/` to `assets/`. Releases run one at a time and are never cancelled halfway; GitHub keeps only one pending run per concurrency group, so a tag pushed while another release waits replaces it: push one release tag at a time. Before committing to SVN the workflow stops if [`bin/require-on-main.sh`](bin/require-on-main.sh) finds the tagged commit is not on `main`, or if the version does not match, or if that version's tag already exists in SVN.
 
 [`bin/release-check.mjs`](bin/release-check.mjs) (`node bin/release-check.mjs 1.2.3`) checks that the tag is `MAJOR.MINOR.PATCH` and matches the `Version` header and the `VERSION` constant of `sortline.php`, the `Stable tag` of `readme.txt` and an entry `= 1.2.3 =` in its Changelog. Run it before tagging; the workflow runs it on the files of the zip.
 
 To try a release without publishing it, open Actions > Deploy to WordPress.org > Run workflow, optionally with a version: this dry run builds the zip, checks the version, prepares the SVN working copy and lists what a commit would send, and never commits. Until the plugin's SVN repository exists it prepares against an empty local one.
 
-Publishing needs a GitHub environment named `wordpress-org`, limited to version tags, holding the WordPress.org SVN credentials as the secrets `SVN_USERNAME` and `SVN_PASSWORD`. Only the commit step of a tag push receives them, and they never appear in the logs.
+Publishing reads the WordPress.org SVN credentials from the secrets `SVN_USERNAME` and `SVN_PASSWORD` of a GitHub environment named `wordpress-org`, which the owner creates in the repository settings; restricting it to version tags (and who may push them) is part of that setup, not of this workflow. Only the commit step of a tag push receives them, and they never appear in the logs.
 
 The screenshots in `.wordpress-org/` are regenerated with `npm run screenshots`.
 

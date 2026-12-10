@@ -1,0 +1,32 @@
+# Local git hooks, installed by `npm install` / `npm ci` (the `prepare` script).
+# Skip them with `LEFTHOOK=0 git commit …` / `LEFTHOOK=0 git push`, or with
+# `--no-verify`. CI sets LEFTHOOK=0, so they never run there.
+# See CODING_STANDARDS.md, "Local hooks".
+
+# A commit only checks the PHP files it stages; with none staged, nothing runs.
+pre-commit:
+  commands:
+    phpcs:
+      glob: "*.php"
+      run: vendor/bin/phpcs {staged_files}
+
+# A push runs every check except Playwright, which stays a manual step before
+# opening the PR. wp-env is started first (a no-op when it already runs).
+pre-push:
+  piped: true
+  commands:
+    phpcs:
+      priority: 1
+      run: npm run lint:php
+    wp-env:
+      priority: 2
+      run: npm run env:start
+    plugin-check:
+      priority: 3
+      run: npm run test:plugin-check
+    phpunit:
+      priority: 4
+      run: npm run test:php
+    phpunit-multisite:
+      priority: 5
+      run: npm run test:php:multisite

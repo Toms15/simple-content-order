@@ -2,19 +2,19 @@
 /**
  * Tests for placing new posts at the top of the ordine manuale.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
-use function SimpleContentOrder\get_manual_order_posts;
-use function SimpleContentOrder\save_manual_order;
+use function Sortline\get_manual_order_posts;
+use function Sortline\save_manual_order;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\MANUAL_ORDERBY;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\MANUAL_ORDERBY;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * A post created in a post type ordinabile comes first; nothing else moves.

@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Simple Content Order 0.1.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/simple-content-order\n"
+"Project-Id-Version: Sortline 0.1.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sortline\n"
 "Last-Translator: Tommaso Costantini\n"
 "Language-Team: Italian\n"
 "MIME-Version: 1.0\n"
@@ -12,20 +12,20 @@ msgstr ""
 "Language: it_IT\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Domain: simple-content-order\n"
+"X-Domain: sortline\n"
 
 #. Plugin Name of the plugin
-#: simple-content-order.php
-msgid "Simple Content Order"
-msgstr "Simple Content Order"
+#: sortline.php
+msgid "Sortline"
+msgstr "Sortline"
 
 #. Description of the plugin
-#: simple-content-order.php
+#: sortline.php
 msgid "Set a manual order for posts and custom post types and show content in that order."
 msgstr "Definisci un ordine manuale per articoli e post type personalizzati e mostra i contenuti in quell'ordine."
 
 #. Author of the plugin
-#: simple-content-order.php
+#: sortline.php
 msgid "Tommaso Costantini"
 msgstr "Tommaso Costantini"
 

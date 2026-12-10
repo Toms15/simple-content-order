@@ -2,26 +2,26 @@
 /**
  * Tests for saving the ordine manuale from the Pagina Ordina.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_Ajax_UnitTestCase;
 use WPAjaxDieContinueException;
 
-use function SimpleContentOrder\get_reorder_list;
-use function SimpleContentOrder\get_save_order_nonce_action;
-use function SimpleContentOrder\is_initialized_post_type;
-use function SimpleContentOrder\load_reorder_page;
-use function SimpleContentOrder\parse_submitted_order;
-use function SimpleContentOrder\save_manual_order;
-use function SimpleContentOrder\validate_manual_order;
-use function SimpleContentOrder\get_current_menu_orders;
+use function Sortline\get_reorder_list;
+use function Sortline\get_save_order_nonce_action;
+use function Sortline\is_initialized_post_type;
+use function Sortline\load_reorder_page;
+use function Sortline\parse_submitted_order;
+use function Sortline\save_manual_order;
+use function Sortline\validate_manual_order;
+use function Sortline\get_current_menu_orders;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\SAVE_ORDER_ACTION;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\SAVE_ORDER_ACTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * "Save order": the public API and the request behind the button.
@@ -36,7 +36,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 
 		// The fixtures set each menu_order by hand; placing new posts first is covered
 		// by NewPostOrderTest. The hook comes back after each test.
-		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+		remove_action( 'transition_post_status', 'Sortline\\on_post_status_transition' );
 
 		// The requests run admin_init, where WordPress checks WordPress.org for updates: a
 		// network failure there would fail the test. The hooks come back after each test.
@@ -282,7 +282,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 		try {
 			$result = save_manual_order( 'sco_test_flat', array_reverse( $ids ) );
 			$this->assertWPError( $result );
-			$this->assertSame( 'simple_content_order_write_failed', $result->get_error_code() );
+			$this->assertSame( 'sortline_write_failed', $result->get_error_code() );
 
 			$response = $this->request(
 				array(
@@ -330,13 +330,13 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 		$auto    = $this->create_post( 10, 'auto-draft' );
 
 		$cases = array(
-			'other post type' => array( array( $b, $a, $other ), 'simple_content_order_foreign_post' ),
-			'posts'           => array( array( $post, $b, $a ), 'simple_content_order_foreign_post' ),
-			'trashed'         => array( array( $b, $a, $trashed ), 'simple_content_order_foreign_post' ),
-			'auto-draft'      => array( array( $b, $a, $auto ), 'simple_content_order_foreign_post' ),
-			'missing post'    => array( array( $b, $a, PHP_INT_MAX ), 'simple_content_order_foreign_post' ),
-			'duplicate'       => array( array( $b, $a, $b ), 'simple_content_order_duplicate_posts' ),
-			'empty'           => array( array(), 'simple_content_order_empty_order' ),
+			'other post type' => array( array( $b, $a, $other ), 'sortline_foreign_post' ),
+			'posts'           => array( array( $post, $b, $a ), 'sortline_foreign_post' ),
+			'trashed'         => array( array( $b, $a, $trashed ), 'sortline_foreign_post' ),
+			'auto-draft'      => array( array( $b, $a, $auto ), 'sortline_foreign_post' ),
+			'missing post'    => array( array( $b, $a, PHP_INT_MAX ), 'sortline_foreign_post' ),
+			'duplicate'       => array( array( $b, $a, $b ), 'sortline_duplicate_posts' ),
+			'empty'           => array( array(), 'sortline_empty_order' ),
 		);
 		foreach ( $cases as $label => list( $ids, $code ) ) {
 			$result = save_manual_order( 'sco_test_flat', $ids );
@@ -357,7 +357,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 		$result = save_manual_order( 'sco_test_other', array( $b, $a ) );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'simple_content_order_not_sortable', $result->get_error_code() );
+		$this->assertSame( 'sortline_not_sortable', $result->get_error_code() );
 		$this->assertSame( array( 5, 6 ), $this->stored_orders( array( $a, $b ) ) );
 	}
 
@@ -389,7 +389,7 @@ class SaveOrderTest extends WP_Ajax_UnitTestCase {
 
 		// Opening the Pagina Ordina keeps the saved order instead of seeding it by date.
 		load_reorder_page( 'sco_test_flat' );
-		remove_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' );
+		remove_action( 'admin_enqueue_scripts', 'Sortline\\enqueue_reorder_assets' );
 		$this->assertSame( array( 0, 1 ), $this->stored_orders( array( $older, $newer ) ) );
 	}
 

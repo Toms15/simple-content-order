@@ -3,8 +3,8 @@ const { test, expect } = require( '@playwright/test' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 
 // The keyword keeps the site's other posts out of the loop.
 const KEYWORD = 'Qloopfixture';

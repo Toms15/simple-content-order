@@ -2,10 +2,10 @@
 /**
  * Sites: running a routine on every site of a network.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

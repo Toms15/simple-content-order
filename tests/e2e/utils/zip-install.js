@@ -5,14 +5,14 @@ const { expect } = require( '@playwright/test' );
 const { wpCli } = require( './wp-cli' );
 
 const ROOT = path.resolve( __dirname, '../../..' );
-const BUILD_DIR = path.join( ROOT, 'build/simple-content-order' );
-const ZIP = path.join( ROOT, 'build/simple-content-order.zip' );
+const BUILD_DIR = path.join( ROOT, 'build/sortline' );
+const ZIP = path.join( ROOT, 'build/sortline.zip' );
 
 // Folder the zip is installed under in wp-env, where the working copy occupies its own name
 // (see the fixtures mu-plugin).
-const ZIP_INSTALL_DIR = 'simple-content-order-zip-install';
-const ZIP_INSTALL_OPTION = 'simple_content_order_fixtures_zip_install_dir';
-const ZIP_INSTALL_ROW = `tr[data-plugin="${ ZIP_INSTALL_DIR }/simple-content-order.php"]`;
+const ZIP_INSTALL_DIR = 'sortline-zip-install';
+const ZIP_INSTALL_OPTION = 'sortline_fixtures_zip_install_dir';
+const ZIP_INSTALL_ROW = `tr[data-plugin="${ ZIP_INSTALL_DIR }/sortline.php"]`;
 
 /**
  * Runs bin/build.sh with the given arguments.
@@ -38,7 +38,7 @@ function removeZipInstall() {
 	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'rm', '-rf', `wp-content/plugins/${ ZIP_INSTALL_DIR }` ], {
 		stdio: 'pipe',
 	} );
-	wpCli( [ 'plugin', 'activate', 'simple-content-order' ] );
+	wpCli( [ 'plugin', 'activate', 'sortline' ] );
 }
 
 /**
@@ -48,7 +48,7 @@ function removeZipInstall() {
  * @param {import('@playwright/test').Page} page
  */
 async function installZipThroughAdmin( page ) {
-	wpCli( [ 'plugin', 'deactivate', 'simple-content-order' ] );
+	wpCli( [ 'plugin', 'deactivate', 'sortline' ] );
 	wpCli( [ 'option', 'update', ZIP_INSTALL_OPTION, ZIP_INSTALL_DIR ] );
 
 	await page.goto( '/wp-admin/plugin-install.php' );

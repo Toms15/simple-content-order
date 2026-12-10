@@ -3,8 +3,8 @@ const { test, expect } = require( '@playwright/test' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 
 // The month filter keeps the site's other Books out of the list without setting an orderby.
 const BOOKS_LIST_URL = '/wp-admin/edit.php?post_type=sco_book&m=199901';

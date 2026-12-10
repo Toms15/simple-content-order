@@ -1,12 +1,12 @@
 # Coding standards
 
-Rules that every change to Simple Content Order must follow. Reviewers apply them to every PR; anything that breaks one is a **BLOCKER** unless noted otherwise.
+Rules that every change to Sortline must follow. Reviewers apply them to every PR; anything that breaks one is a **BLOCKER** unless noted otherwise.
 
 ## Tooling is the floor
 
 - `npm test` must pass: PHPCS with the WordPress Coding Standards (`phpcs.xml.dist`), Plugin Check, PHPUnit and Playwright.
 - `phpcs:ignore` / `phpcs:disable` only for a single named sniff, with a `--` reason on the same line. Never disable a whole standard.
-- Plugin Check runs on what ships: `npm run build` copies the git-tracked files minus `.distignore` into `build/simple-content-order/`, and Plugin Check checks that folder. A new development-only file or folder goes into `.distignore`, never into the distributed plugin.
+- Plugin Check runs on what ships: `npm run build` copies the git-tracked files minus `.distignore` into `build/sortline/`, and Plugin Check checks that folder. A new development-only file or folder goes into `.distignore`, never into the distributed plugin.
 
 ## PHP
 
@@ -20,15 +20,15 @@ Everything global carries the plugin's prefix, so it can't clash with core or ot
 
 | What | Prefix | Example |
 | --- | --- | --- |
-| Namespaces and classes | `SimpleContentOrder` | `SimpleContentOrder\Settings` |
-| Functions outside a namespace, global variables | `simple_content_order_` | `$simple_content_order_tests_dir` |
-| Constants outside a namespace | `SIMPLE_CONTENT_ORDER_` | `SIMPLE_CONTENT_ORDER_VERSION` |
-| Options, transients, user/post meta | `simple_content_order_` | `simple_content_order_post_types` |
-| Hooks the plugin fires | `simple_content_order_` | `simple_content_order_saved` |
-| Script and style handles, nonce actions, AJAX/REST names | `simple-content-order` | `simple-content-order-sort` |
-| CSS classes and HTML ids | `simple-content-order-` | `simple-content-order-list` |
+| Namespaces and classes | `Sortline` | `Sortline\Settings` |
+| Functions outside a namespace, global variables | `sortline_` | `$sortline_tests_dir` |
+| Constants outside a namespace | `SORTLINE_` | `SORTLINE_VERSION` |
+| Options, transients, user/post meta | `sortline_` | `sortline_post_types` |
+| Hooks the plugin fires | `sortline_` | `sortline_saved` |
+| Script and style handles, nonce actions, AJAX/REST names | `sortline` | `sortline-sort` |
+| CSS classes and HTML ids | `sortline-` | `sortline-list` |
 
-PHP code lives in the `SimpleContentOrder` namespace.
+PHP code lives in the `Sortline` namespace.
 
 ## Security
 
@@ -40,9 +40,9 @@ PHP code lives in the `SimpleContentOrder` namespace.
 
 ## Internationalization
 
-- Source strings are in English, text domain `simple-content-order`, translatable with the WordPress i18n functions; add a `translators:` comment for every placeholder.
+- Source strings are in English, text domain `sortline`, translatable with the WordPress i18n functions; add a `translators:` comment for every placeholder.
 - JavaScript strings go through `wp.i18n` with `wp_set_script_translations()`.
-- The language files in `languages/` are generated, never edited by hand except for the translations in the `.po` files. After adding, changing or removing a string, run `npm run i18n` (wp-env must be running): it regenerates `simple-content-order.pot`, updates every `.po` from it, and rebuilds the `.mo` and the JavaScript JSON files. With no string changed it leaves the files as they were. It skips the paths `.distignore` lists, so whatever does not ship is not translated. Translate the new strings in each `.po` (the it_IT one following `GLOSSARY.md`), then run `npm run i18n` again. The tests fail while the `.pot` misses a string or the it_IT translation is incomplete.
+- The language files in `languages/` are generated, never edited by hand except for the translations in the `.po` files. After adding, changing or removing a string, run `npm run i18n` (wp-env must be running): it regenerates `sortline.pot`, updates every `.po` from it, and rebuilds the `.mo` and the JavaScript JSON files. With no string changed it leaves the files as they were. It skips the paths `.distignore` lists, so whatever does not ship is not translated. Translate the new strings in each `.po` (the it_IT one following `GLOSSARY.md`), then run `npm run i18n` again. The tests fail while the `.pot` misses a string or the it_IT translation is incomplete.
 
 ## JavaScript and CSS
 

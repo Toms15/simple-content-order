@@ -2,29 +2,29 @@
 /**
  * Tests for refusing a save of the Pagina Ordina when the order changed since the page was opened.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_Ajax_UnitTestCase;
 use WPAjaxDieContinueException;
 
-use function SimpleContentOrder\get_current_menu_orders;
-use function SimpleContentOrder\get_order_lock_name;
-use function SimpleContentOrder\get_order_state;
-use function SimpleContentOrder\get_reorder_list;
-use function SimpleContentOrder\get_save_order_nonce_action;
-use function SimpleContentOrder\lock_manual_order;
-use function SimpleContentOrder\render_reorder_page;
-use function SimpleContentOrder\save_manual_order;
-use function SimpleContentOrder\save_manual_order_with_state;
-use function SimpleContentOrder\supports_several_named_locks;
-use function SimpleContentOrder\unlock_manual_order;
+use function Sortline\get_current_menu_orders;
+use function Sortline\get_order_lock_name;
+use function Sortline\get_order_state;
+use function Sortline\get_reorder_list;
+use function Sortline\get_save_order_nonce_action;
+use function Sortline\lock_manual_order;
+use function Sortline\render_reorder_page;
+use function Sortline\save_manual_order;
+use function Sortline\save_manual_order_with_state;
+use function Sortline\supports_several_named_locks;
+use function Sortline\unlock_manual_order;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\SAVE_ORDER_ACTION;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\SAVE_ORDER_ACTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * The state of the ordine manuale carried by the Pagina Ordina, and the saves it refuses.
@@ -150,7 +150,7 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 		$result = save_manual_order( 'sco_test_flat', $ids, $state );
 
 		$this->assertWPError( $result, $label );
-		$this->assertSame( 'simple_content_order_conflict', $result->get_error_code(), $label );
+		$this->assertSame( 'sortline_conflict', $result->get_error_code(), $label );
 		$this->assertSame( $before, $this->stored(), $label . ': nothing written.' );
 	}
 
@@ -422,7 +422,7 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 		$failing    = static function ( string $query ) use ( &$suppressed, $wpdb ): string {
 			if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK\(/', $query ) ) {
 				$suppressed[] = $wpdb->suppress_errors;
-				return 'SELECT simple_content_order_no_such_function()';
+				return 'SELECT sortline_no_such_function()';
 			}
 			return $query;
 		};
@@ -663,7 +663,7 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 		$result = save_manual_order( 'sco_test_flat', array( $c, $b, $a ), $this->opened_state() );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'simple_content_order_incomplete_order', $result->get_error_code() );
+		$this->assertSame( 'sortline_incomplete_order', $result->get_error_code() );
 		$this->assertSame( $before, $this->stored() );
 	}
 
@@ -759,7 +759,7 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 		}
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'simple_content_order_busy', $result->get_error_code() );
+		$this->assertSame( 'sortline_busy', $result->get_error_code() );
 		$this->assertSame( $before, $this->stored() );
 	}
 
@@ -791,7 +791,7 @@ class SaveConflictTest extends WP_Ajax_UnitTestCase {
 			$response = $this->request( $fields );
 
 			$this->assertFalse( $response['success'], $label );
-			$this->assertSame( 'simple_content_order_conflict', $response['data']['code'], $label );
+			$this->assertSame( 'sortline_conflict', $response['data']['code'], $label );
 			$this->assertSame( 'The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost.', $response['data']['message'], $label );
 			$this->assertSame( $before, $this->stored(), $label );
 		}

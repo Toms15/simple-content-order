@@ -3,10 +3,10 @@
  * Uninstall: what deleting the plugin removes. Only the plugin's own options
  * go; the ordine manuale stays in menu_order, which belongs to the posts.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

@@ -2,20 +2,20 @@
 /**
  * Tests for the initialization of the ordine manuale on the first enabling.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
-use function SimpleContentOrder\get_initialized_post_types;
-use function SimpleContentOrder\initialize_manual_order;
-use function SimpleContentOrder\initialize_new_sortable_post_types;
-use function SimpleContentOrder\is_initialized_post_type;
+use function Sortline\get_initialized_post_types;
+use function Sortline\initialize_manual_order;
+use function Sortline\initialize_new_sortable_post_types;
+use function Sortline\is_initialized_post_type;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * The first enabling seeds menu_order by date; later enablings leave it alone.
@@ -298,7 +298,7 @@ class InitialOrderTest extends WP_UnitTestCase {
 		$newer = $this->create_post( '2024-01-01 10:00:00', 'publish', 50 );
 
 		$break = static function ( $query ) use ( $wpdb ) {
-			return str_starts_with( $query, "UPDATE `{$wpdb->posts}` SET `menu_order`" ) ? 'UPDATE simple_content_order_missing_table SET x = 1' : $query;
+			return str_starts_with( $query, "UPDATE `{$wpdb->posts}` SET `menu_order`" ) ? 'UPDATE sortline_missing_table SET x = 1' : $query;
 		};
 		add_filter( 'query', $break );
 		$suppressed = $wpdb->suppress_errors( true );

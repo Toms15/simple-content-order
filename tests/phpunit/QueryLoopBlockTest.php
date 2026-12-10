@@ -2,17 +2,17 @@
 /**
  * Tests for the loading of the Query Loop toggle in the block editor.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
-use function SimpleContentOrder\enqueue_query_loop_script;
+use function Sortline\enqueue_query_loop_script;
 
-use const SimpleContentOrder\QUERY_LOOP_SCRIPT_HANDLE;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\QUERY_LOOP_SCRIPT_HANDLE;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * The toggle script loads in the block editor only when a post type is ordinabile.
@@ -35,7 +35,7 @@ class QueryLoopBlockTest extends WP_UnitTestCase {
 	public function test_script_loads_when_a_post_type_is_sortable(): void {
 		update_option( SETTINGS_OPTION, array( 'post' ) );
 
-		$this->assertNotFalse( has_action( 'enqueue_block_editor_assets', 'SimpleContentOrder\\enqueue_query_loop_script' ) );
+		$this->assertNotFalse( has_action( 'enqueue_block_editor_assets', 'Sortline\\enqueue_query_loop_script' ) );
 		enqueue_query_loop_script();
 
 		$this->assertTrue( wp_script_is( QUERY_LOOP_SCRIPT_HANDLE, 'enqueued' ) );

@@ -1,4 +1,4 @@
-=== Simple Content Order ===
+=== Sortline ===
 Contributors: toms15
 Tags: order, sort, custom post type, drag and drop, menu order
 Requires at least: 6.5
@@ -12,7 +12,7 @@ Set a manual order for posts and custom post types.
 
 == Description ==
 
-Simple Content Order lets you decide by hand the sequence of the content of one or more post types and shows the content in that order.
+Sortline lets you decide by hand the sequence of the content of one or more post types and shows the content in that order.
 
 = Credits =
 

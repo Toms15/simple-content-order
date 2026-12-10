@@ -9,18 +9,18 @@ const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( 
 const { readPoEntries, entryKey } = require( './utils/po' );
 
 const ROOT = path.resolve( __dirname, '../..' );
-const POT = path.join( ROOT, 'languages/simple-content-order.pot' );
-const PO = path.join( ROOT, 'languages/simple-content-order-it_IT.po' );
+const POT = path.join( ROOT, 'languages/sortline.pot' );
+const PO = path.join( ROOT, 'languages/sortline-it_IT.po' );
 // Inside the plugin folder, so the wp-env container can write it; git-ignored and left out of the .pot.
-const FRESH_POT = 'artifacts/i18n/simple-content-order.pot';
+const FRESH_POT = 'artifacts/i18n/sortline.pot';
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const SETTINGS_URL = '/wp-admin/tools.php?page=simple-content-order';
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const SETTINGS_URL = '/wp-admin/tools.php?page=sortline';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
+const ROWS = '#sortline-list > li.sortline-item';
 const TITLES = [ 'Libro Alfa', 'Libro Beta' ];
 
 test.describe( 'Translation', () => {
@@ -107,18 +107,18 @@ test.describe( 'Translation', () => {
 		 */
 		function shownText( page ) {
 			return page.evaluate( () =>
-				Array.from( document.querySelectorAll( '.wrap, #adminmenu a[href*="simple-content-order"]' ), ( element ) => element.textContent ?? '' ).join( '\n' )
+				Array.from( document.querySelectorAll( '.wrap, #adminmenu a[href*="sortline"]' ), ( element ) => element.textContent ?? '' ).join( '\n' )
 			);
 		}
 
 		test( 'the Impostazioni di ordinamento screen is in Italian', async ( { page } ) => {
 			await page.goto( SETTINGS_URL );
 
-			await expect( page.locator( '#menu-tools .wp-submenu a[href="tools.php?page=simple-content-order"]' ) ).toHaveText( 'Ordine contenuti' );
+			await expect( page.locator( '#menu-tools .wp-submenu a[href="tools.php?page=sortline"]' ) ).toHaveText( 'Ordine contenuti' );
 			await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Impostazioni di ordinamento' );
 			await expect( page.locator( '.form-table th' ) ).toHaveText( 'Post type ordinabili' );
-			await expect( page.locator( '#simple-content-order-post-types legend' ) ).toHaveText( 'Post type ordinabili' );
-			await expect( page.locator( '#simple-content-order-post-types .description' ) ).toHaveText(
+			await expect( page.locator( '#sortline-post-types legend' ) ).toHaveText( 'Post type ordinabili' );
+			await expect( page.locator( '#sortline-post-types .description' ) ).toHaveText(
 				'Scegli i post type i cui contenuti vuoi disporre in un ordine manuale.'
 			);
 			expectNoEnglishStrings( await shownText( page ) );
@@ -128,12 +128,12 @@ test.describe( 'Translation', () => {
 			const [ alfa, beta ] = books;
 			await page.goto( BOOKS_URL );
 
-			await expect( page.locator( '#adminmenu a[href="edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book"]' ) ).toHaveText( 'Ordina' );
-			await expect( page.locator( '#simple-content-order-title' ) ).toHaveText( 'Ordina Books' );
+			await expect( page.locator( '#adminmenu a[href="edit.php?post_type=sco_book&page=sortline-reorder-sco_book"]' ) ).toHaveText( 'Ordina' );
+			await expect( page.locator( '#sortline-title' ) ).toHaveText( 'Ordina Books' );
 			await expect( page.locator( '.wrap > p.description' ) ).toHaveText(
 				"Trascina gli elementi, o spostali con i pulsanti freccia, nell'ordine che preferisci, poi salva l'ordine."
 			);
-			await expect( page.locator( '.simple-content-order-sidebar' ).getByRole( 'heading' ) ).toHaveText( 'Ordine' );
+			await expect( page.locator( '.sortline-sidebar' ).getByRole( 'heading' ) ).toHaveText( 'Ordine' );
 			const row = page.locator( `${ ROWS }[data-id="${ beta }"]` );
 			await expect( row.getByRole( 'link', { name: `Modifica “${ TITLES[ 1 ] }”`, exact: true } ) ).toHaveCount( 1 );
 			await expect( row.getByRole( 'button', { name: `Sposta “${ TITLES[ 1 ] }” in giù`, exact: true } ) ).toHaveCount( 1 );
@@ -156,7 +156,7 @@ test.describe( 'Translation', () => {
 
 			// …and the message for a failed request that gives no reason.
 			const save = page.getByRole( 'button', { name: 'Salva ordine', exact: true } );
-			const notice = page.locator( '#simple-content-order-notice' );
+			const notice = page.locator( '#sortline-notice' );
 			await page.route( '**/wp-admin/admin-ajax.php', ( route ) => route.fulfill( { status: 500, body: '' } ) );
 			await save.click();
 			await expect( notice ).toHaveText( "Non è stato possibile salvare l'ordine. Riprova." );
@@ -175,7 +175,7 @@ test.describe( 'Translation', () => {
 			await reset.click();
 			expect( [ restored, already ] ).toContain( await lastSpoken() );
 			// …out of that order once its first row moves down: reset…
-			await page.locator( ROWS ).first().locator( '.simple-content-order-move-down' ).click();
+			await page.locator( ROWS ).first().locator( '.sortline-move-down' ).click();
 			await reset.click();
 			expect( await lastSpoken() ).toBe( restored );
 			// …and already in it.

@@ -2,27 +2,27 @@
 /**
  * Tests for the Pagina Ordina: its menu entry, who may open it and the list it shows.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 use WPDieException;
 
-use function SimpleContentOrder\add_reorder_pages;
-use function SimpleContentOrder\current_user_can_reorder;
-use function SimpleContentOrder\enqueue_reorder_assets;
-use function SimpleContentOrder\get_manual_order_posts;
-use function SimpleContentOrder\get_reorder_page_slug;
-use function SimpleContentOrder\is_initialized_post_type;
-use function SimpleContentOrder\load_reorder_page;
-use function SimpleContentOrder\render_reorder_page;
+use function Sortline\add_reorder_pages;
+use function Sortline\current_user_can_reorder;
+use function Sortline\enqueue_reorder_assets;
+use function Sortline\get_manual_order_posts;
+use function Sortline\get_reorder_page_slug;
+use function Sortline\is_initialized_post_type;
+use function Sortline\load_reorder_page;
+use function Sortline\render_reorder_page;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\MOVE_ICONS;
-use const SimpleContentOrder\PLUGIN_FILE;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\MOVE_ICONS;
+use const Sortline\PLUGIN_FILE;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * Menu entry, access and list of the Pagina Ordina.
@@ -44,7 +44,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 
 		// The fixtures set each menu_order by hand; placing new posts first is covered
 		// by NewPostOrderTest. The hook comes back after each test.
-		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+		remove_action( 'transition_post_status', 'Sortline\\on_post_status_transition' );
 
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
@@ -167,7 +167,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 	 */
 	private function load( string $post_type ): void {
 		load_reorder_page( $post_type );
-		remove_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' );
+		remove_action( 'admin_enqueue_scripts', 'Sortline\\enqueue_reorder_assets' );
 	}
 
 	/**
@@ -299,7 +299,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		} finally {
 			$this->assertSame( '', ob_get_clean() );
 		}
-		$this->assertFalse( has_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' ) );
+		$this->assertFalse( has_action( 'admin_enqueue_scripts', 'Sortline\\enqueue_reorder_assets' ) );
 	}
 
 	/**
@@ -309,25 +309,25 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$this->log_in( 'editor' );
 
 		load_reorder_page( 'sco_test_flat' );
-		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' ) );
-		remove_action( 'admin_enqueue_scripts', 'SimpleContentOrder\\enqueue_reorder_assets' );
+		$this->assertSame( 10, has_action( 'admin_enqueue_scripts', 'Sortline\\enqueue_reorder_assets' ) );
+		remove_action( 'admin_enqueue_scripts', 'Sortline\\enqueue_reorder_assets' );
 		enqueue_reorder_assets();
 
-		$this->assertTrue( wp_style_is( 'simple-content-order-reorder', 'enqueued' ) );
-		$style = wp_styles()->registered['simple-content-order-reorder'];
-		$this->assertStringEndsWith( '/simple-content-order/assets/css/reorder.css', $style->src );
-		$this->assertSame( \SimpleContentOrder\VERSION, $style->ver );
-		wp_dequeue_style( 'simple-content-order-reorder' );
+		$this->assertTrue( wp_style_is( 'sortline-reorder', 'enqueued' ) );
+		$style = wp_styles()->registered['sortline-reorder'];
+		$this->assertStringEndsWith( '/sortline/assets/css/reorder.css', $style->src );
+		$this->assertSame( \Sortline\VERSION, $style->ver );
+		wp_dequeue_style( 'sortline-reorder' );
 
 		// The script relies only on libraries bundled with WordPress, and is translatable.
-		$this->assertTrue( wp_script_is( 'simple-content-order-reorder', 'enqueued' ) );
-		$script = wp_scripts()->registered['simple-content-order-reorder'];
-		$this->assertStringEndsWith( '/simple-content-order/assets/js/reorder.js', $script->src );
-		$this->assertSame( \SimpleContentOrder\VERSION, $script->ver );
+		$this->assertTrue( wp_script_is( 'sortline-reorder', 'enqueued' ) );
+		$script = wp_scripts()->registered['sortline-reorder'];
+		$this->assertStringEndsWith( '/sortline/assets/js/reorder.js', $script->src );
+		$this->assertSame( \Sortline\VERSION, $script->ver );
 		$this->assertSame( array( 'jquery', 'jquery-ui-sortable', 'wp-a11y', 'wp-i18n' ), $script->deps );
-		$this->assertSame( 'simple-content-order', $script->textdomain );
+		$this->assertSame( 'sortline', $script->textdomain );
 		$this->assertSame( 1, $script->extra['group'] ?? null, 'Printed in the footer.' );
-		wp_dequeue_script( 'simple-content-order-reorder' );
+		wp_dequeue_script( 'sortline-reorder' );
 	}
 
 	/**
@@ -410,17 +410,17 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$html = $this->render( 'sco_test_flat' );
 
 		$this->assertMatchesRegularExpression(
-			'#<ol\s+id="simple-content-order-list".*data-id="' . $untitled . '".*data-id="' . $draft . '"#s',
+			'#<ol\s+id="sortline-list".*data-id="' . $untitled . '".*data-id="' . $draft . '"#s',
 			$html
 		);
 		$this->assertStringContainsString( '(no title)', $html );
 		$this->assertStringContainsString( 'A &lt;b&gt;draft&lt;/b&gt; &#038; more', $html );
 		$this->assertStringNotContainsString( '<b>draft</b>', $html );
-		$this->assertStringContainsString( 'simple-content-order-status-draft">Draft</span>', $html );
-		$this->assertStringContainsString( 'simple-content-order-status-publish">Published</span>', $html );
+		$this->assertStringContainsString( 'sortline-status-draft">Draft</span>', $html );
+		$this->assertStringContainsString( 'sortline-status-publish">Published</span>', $html );
 		$this->assertStringContainsString( 'ID: ' . $draft, $html );
 		$this->assertStringContainsString( 'href="' . esc_url( get_edit_post_link( $draft ) ) . '"', $html );
-		$this->assertSame( 2, substr_count( $html, 'class="simple-content-order-item-edit"' ) );
+		$this->assertSame( 2, substr_count( $html, 'class="sortline-item-edit"' ) );
 	}
 
 	/**
@@ -432,8 +432,8 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$html = $this->render( 'sco_test_flat' );
 
 		$this->assertStringContainsString( 'No posts found.', $html );
-		$this->assertStringNotContainsString( 'simple-content-order-list', $html );
-		$this->assertStringNotContainsString( 'simple-content-order-save', $html, 'Nothing to save.' );
+		$this->assertStringNotContainsString( 'sortline-list', $html );
+		$this->assertStringNotContainsString( 'sortline-save', $html, 'Nothing to save.' );
 	}
 
 	/**
@@ -520,10 +520,10 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$html   = $this->render( 'sco_test_flat' );
 		remove_filter( 'get_edit_post_link', $filter, 10 );
 
-		$this->assertSame( 1, substr_count( $html, 'class="simple-content-order-item-edit"' ) );
+		$this->assertSame( 1, substr_count( $html, 'class="sortline-item-edit"' ) );
 		$this->assertStringContainsString( 'href="' . esc_url( admin_url( 'post.php?post=' . $public . '&action=edit&filtered=1' ) ) . '"', $html );
 		$this->assertMatchesRegularExpression( '#data-id="' . $private . '"[^>]*>(?:(?!</li>).)*Private(?:(?!</li>).)*</li>#s', $html );
-		$this->assertDoesNotMatchRegularExpression( '#data-id="' . $private . '"[^>]*>(?:(?!</li>).)*simple-content-order-item-edit#s', $html );
+		$this->assertDoesNotMatchRegularExpression( '#data-id="' . $private . '"[^>]*>(?:(?!</li>).)*sortline-item-edit#s', $html );
 	}
 
 	/**
@@ -551,7 +551,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$post = $this->create_post( 0 );
 
 		$xpath   = $this->dom( $this->render( 'sco_test_flat' ) );
-		$buttons = $xpath->query( '//li[@data-id="' . $post . '"]//div[@class="simple-content-order-item-move"]/button' );
+		$buttons = $xpath->query( '//li[@data-id="' . $post . '"]//div[@class="sortline-item-move"]/button' );
 
 		$this->assertSame( 4, $buttons->length );
 		$this->assertSame( 0, $xpath->query( '//*[contains(@class, "dashicons")]' )->length );
@@ -565,7 +565,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		);
 		foreach ( array_keys( $names ) as $index => $direction ) {
 			$button = $buttons->item( $index );
-			$this->assertStringContainsString( 'simple-content-order-move-' . $direction, $button->getAttribute( 'class' ) );
+			$this->assertStringContainsString( 'sortline-move-' . $direction, $button->getAttribute( 'class' ) );
 			$this->assertSame( $names[ $direction ], $button->getAttribute( 'title' ) );
 			$this->assertSame( $names[ $direction ], trim( $xpath->query( './span[@class="screen-reader-text"]', $button )->item( 0 )->textContent ) );
 			$this->assertSame( 'disabled', $button->getAttribute( 'disabled' ) );
@@ -629,32 +629,32 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$xpath = $this->dom( $this->render( 'sco_test_flat' ) );
 
 		// The instructions stay right under the title.
-		$this->assertSame( 'description', $xpath->query( '//h1[@id="simple-content-order-title"]/following-sibling::*[1]' )->item( 0 )->getAttribute( 'class' ) );
+		$this->assertSame( 'description', $xpath->query( '//h1[@id="sortline-title"]/following-sibling::*[1]' )->item( 0 )->getAttribute( 'class' ) );
 
-		$sidebar = $xpath->query( '//div[contains(concat(" ", @class, " "), " simple-content-order-sidebar ")]' );
+		$sidebar = $xpath->query( '//div[contains(concat(" ", @class, " "), " sortline-sidebar ")]' );
 		$this->assertSame( 1, $sidebar->length );
 		$sidebar = $sidebar->item( 0 );
 		$this->assertStringContainsString( 'postbox', $sidebar->getAttribute( 'class' ) );
 		$this->assertSame( 'Order', trim( $xpath->query( './h2', $sidebar )->item( 0 )->textContent ) );
 
-		$save = $xpath->query( './/div[@class="simple-content-order-save-action"]/*', $sidebar );
+		$save = $xpath->query( './/div[@class="sortline-save-action"]/*', $sidebar );
 		$this->assertSame( 2, $save->length );
-		$this->assertSame( 'simple-content-order-save', $save->item( 0 )->getAttribute( 'id' ) );
+		$this->assertSame( 'sortline-save', $save->item( 0 )->getAttribute( 'id' ) );
 		$this->assertSame( 'button button-primary', $save->item( 0 )->getAttribute( 'class' ) );
 		$this->assertSame( 'spinner', $save->item( 1 )->getAttribute( 'class' ) );
 
-		$reset = $xpath->query( './/div[@class="simple-content-order-reset-action"]/button', $sidebar );
+		$reset = $xpath->query( './/div[@class="sortline-reset-action"]/button', $sidebar );
 		$this->assertSame( 1, $reset->length );
-		$this->assertSame( 'simple-content-order-reset', $reset->item( 0 )->getAttribute( 'id' ) );
+		$this->assertSame( 'sortline-reset', $reset->item( 0 )->getAttribute( 'id' ) );
 		$this->assertStringNotContainsString( 'button-primary', $reset->item( 0 )->getAttribute( 'class' ) );
 
 		// Text only.
 		$this->assertSame( 0, $xpath->query( './/*[local-name()="svg" or local-name()="img" or contains(@class, "dashicons")]', $sidebar )->length );
 
 		// The notice: not in the sidebar, before the list, hidden until there is a message.
-		$notice = $xpath->query( '//*[@id="simple-content-order-notice"]' )->item( 0 );
-		$this->assertSame( 0, $xpath->query( './/*[@id="simple-content-order-notice"]', $sidebar )->length );
-		$this->assertSame( 1, $xpath->query( 'following::ol[@id="simple-content-order-list"]', $notice )->length );
+		$notice = $xpath->query( '//*[@id="sortline-notice"]' )->item( 0 );
+		$this->assertSame( 0, $xpath->query( './/*[@id="sortline-notice"]', $sidebar )->length );
+		$this->assertSame( 1, $xpath->query( 'following::ol[@id="sortline-list"]', $notice )->length );
 		$this->assertTrue( $notice->hasAttribute( 'hidden' ) );
 	}
 
@@ -695,7 +695,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$elapsed = microtime( true ) - $start;
 		$queries = $wpdb->num_queries - $queries;
 
-		$this->assertSame( $count, substr_count( $html, 'class="simple-content-order-item"' ) );
+		$this->assertSame( $count, substr_count( $html, 'class="sortline-item"' ) );
 		// No query per row.
 		$this->assertLessThanOrEqual( 20, $queries, "Rendering ran {$queries} queries." );
 		$this->assertLessThan( 2.0, $elapsed, sprintf( 'Rendering took %.2f s.', $elapsed ) );

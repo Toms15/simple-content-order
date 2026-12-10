@@ -3,10 +3,10 @@ const { test, expect } = require( '@playwright/test' );
 const { wpCli } = require( './utils/wp-cli' );
 const { readOption, restoreOption } = require( './utils/options' );
 
-const SETTINGS_URL = '/wp-admin/tools.php?page=simple-content-order';
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
-const BOOKS = `#simple-content-order-post-types input[name="${ OPTION }[]"][value="sco_book"]`;
+const SETTINGS_URL = '/wp-admin/tools.php?page=sortline';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
+const BOOKS = `#sortline-post-types input[name="${ OPTION }[]"][value="sco_book"]`;
 
 /**
  * Reads the menu_order of a post.

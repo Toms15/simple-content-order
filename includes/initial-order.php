@@ -4,10 +4,10 @@
  * ordine manuale is seeded from the publication date, so the site looks the
  * same as before.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * first enabling from a later re-enabling. Slugs are never removed from it, so
  * disabling and re-enabling a post type leaves its ordine manuale as it is.
  */
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 
 /**
  * Post statuses left out of the ordine manuale.

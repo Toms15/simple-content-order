@@ -2,10 +2,10 @@
 /**
  * New posts of a post type ordinabile go to the top of its ordine manuale.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

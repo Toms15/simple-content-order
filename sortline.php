@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       Simple Content Order
+ * Plugin Name:       Sortline
  * Description:       Set a manual order for posts and custom post types and show content in that order.
  * Version:           0.1.0
  * Requires at least: 6.5
@@ -8,12 +8,12 @@
  * Author:            Tommaso Costantini
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       simple-content-order
+ * Text Domain:       sortline
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -40,6 +40,6 @@ require_once __DIR__ . '/includes/uninstall.php';
  */
 function load_textdomain(): void {
 	// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Registers the translations bundled in /languages.
-	load_plugin_textdomain( 'simple-content-order', false, dirname( plugin_basename( PLUGIN_FILE ) ) . '/languages' );
+	load_plugin_textdomain( 'sortline', false, dirname( plugin_basename( PLUGIN_FILE ) ) . '/languages' );
 }
 add_action( 'init', __NAMESPACE__ . '\load_textdomain' );

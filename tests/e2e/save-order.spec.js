@@ -5,16 +5,16 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 const { drag } = require( './utils/drag' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
-const PAUSES_OPTION = 'simple_content_order_paused_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
+const PAUSES_OPTION = 'sortline_paused_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
-const SAVE_ACTION = 'simple-content-order-save-order';
-const BREAK_SAVE_OPTION = 'simple_content_order_fixtures_break_save';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
+const SAVE_ACTION = 'sortline-save-order';
+const BREAK_SAVE_OPTION = 'sortline_fixtures_break_save';
 
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const ROWS = '#sortline-list > li.sortline-item';
 
 /**
  * Reads the IDs of the rows, in the order the list shows them.
@@ -116,7 +116,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			expect( ( await response ).status() ).toBe( 200 );
 			expect( requests ).toHaveLength( 1 );
 
-			const notice = page.locator( '#simple-content-order-notice' );
+			const notice = page.locator( '#sortline-notice' );
 			await expect( notice ).toBeVisible();
 			await expect( notice ).toHaveText( 'Order saved.' );
 			await expect( notice ).toHaveClass( /notice-success/ );
@@ -129,7 +129,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			// After a reload the list shows the saved order.
 			await page.reload();
 			expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( expected );
-			await expect( page.locator( '#simple-content-order-notice' ) ).toBeHidden();
+			await expect( page.locator( '#sortline-notice' ) ).toBeHidden();
 			await expect( save ).toBeDisabled();
 		} );
 
@@ -148,9 +148,9 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			await drag( page, page.locator( `${ ROWS }[data-id="${ delta }"]` ), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'before' );
 
 			// Leaving through the Edit link: the browser asks, and staying keeps the changes.
-			await page.locator( `${ ROWS }[data-id="${ alpha }"] a.simple-content-order-item-edit` ).click();
+			await page.locator( `${ ROWS }[data-id="${ alpha }"] a.sortline-item-edit` ).click();
 			await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
-			await expect( page ).toHaveURL( /page=simple-content-order-reorder-sco_book/ );
+			await expect( page ).toHaveURL( /page=sortline-reorder-sco_book/ );
 			expect( ( await listedIds( page ) ).slice( 0, 2 ) ).toEqual( [ delta, alpha ] );
 
 			// Moving the row back where it was leaves nothing unsaved.
@@ -161,8 +161,8 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			// Changed and saved: leaving needs no confirmation.
 			await drag( page, page.locator( `${ ROWS }[data-id="${ delta }"]` ), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'before' );
 			await page.getByRole( 'button', { name: 'Save order' } ).click();
-			await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
-			await page.locator( `${ ROWS }[data-id="${ alpha }"] a.simple-content-order-item-edit` ).click();
+			await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
+			await page.locator( `${ ROWS }[data-id="${ alpha }"] a.sortline-item-edit` ).click();
 			await expect( page ).toHaveURL( new RegExp( `post\\.php\\?post=${ alpha }&action=edit` ) );
 			expect( dialogs ).toEqual( [ 'beforeunload' ] );
 		} );
@@ -171,14 +171,14 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			const [ alpha, , , delta ] = books;
 			await page.goto( BOOKS_URL );
 			// As when the page has been open for longer than a nonce lasts.
-			await page.locator( '#simple-content-order-list' ).evaluate( ( list ) => list.setAttribute( 'data-nonce', 'expired' ) );
+			await page.locator( '#sortline-list' ).evaluate( ( list ) => list.setAttribute( 'data-nonce', 'expired' ) );
 
 			await drag( page, page.locator( `${ ROWS }[data-id="${ delta }"]` ), page.locator( `${ ROWS }[data-id="${ alpha }"]` ), 'before' );
 			const response = page.waitForResponse( ( r ) => r.url().includes( 'admin-ajax.php' ) && r.request().method() === 'POST' );
 			await page.getByRole( 'button', { name: 'Save order' } ).click();
 			expect( ( await response ).status() ).toBe( 403 );
 
-			const notice = page.locator( '#simple-content-order-notice' );
+			const notice = page.locator( '#sortline-notice' );
 			await expect( notice ).toHaveText( 'Your session has expired. Please reload the page.' );
 			await expect( notice ).toHaveClass( /notice-error/ );
 			expect( ( await listedIds( page ) ).slice( 0, 2 ) ).toEqual( [ delta, alpha ] );
@@ -200,7 +200,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 				wpCli( [ 'option', 'delete', BREAK_SAVE_OPTION ] );
 			}
 
-			await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'The order could not be saved. Please try again.' );
+			await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'The order could not be saved. Please try again.' );
 			expect( ( await listedIds( page ) ).slice( 0, 4 ) ).toEqual( [ delta, alpha, bravo, charlie ] );
 			const stored = readMenuOrders( 'sco_book' );
 			expect( books.map( ( id ) => stored[ id ] ) ).toEqual( [ -400, -300, -200, -100 ] );
@@ -212,8 +212,8 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			const post = createPost( 'post', { post_title: 'Not a book', menu_order: 7 } );
 			try {
 				await page.goto( BOOKS_URL );
-				const nonce = await page.locator( '#simple-content-order-list' ).getAttribute( 'data-nonce' );
-				const state = String( await page.locator( '#simple-content-order-list' ).getAttribute( 'data-state' ) );
+				const nonce = await page.locator( '#sortline-list' ).getAttribute( 'data-nonce' );
+				const state = String( await page.locator( '#sortline-list' ).getAttribute( 'data-state' ) );
 
 				/**
 				 * Sends a "Save order" request with the admin's cookies.
@@ -309,7 +309,7 @@ test.describe( 'Pagina Ordina: drag and drop and "Save order"', () => {
 			const response = page.waitForResponse( ( r ) => r.url().includes( 'admin-ajax.php' ) && r.request().method() === 'POST' );
 			await page.getByRole( 'button', { name: 'Save order' } ).click();
 			const saveResponse = await response;
-			await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+			await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 			const saved = Date.now() - saveStart;
 			const body = await saveResponse.json();
 

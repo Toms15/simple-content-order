@@ -6,7 +6,7 @@ const { test, expect } = require( '@playwright/test' );
 const { BUILD_DIR, ROOT, ZIP, ZIP_INSTALL_ROW, build, installZipThroughAdmin, removeZipInstall } = require( './utils/zip-install' );
 
 // Top-level entries the distributable plugin may contain.
-const SHIPPED_ENTRIES = [ 'simple-content-order.php', 'uninstall.php', 'readme.txt', 'includes', 'assets', 'languages' ];
+const SHIPPED_ENTRIES = [ 'sortline.php', 'uninstall.php', 'readme.txt', 'includes', 'assets', 'languages' ];
 
 /**
  * Lists the files under a directory, relative to it, sorted.
@@ -38,7 +38,7 @@ test.describe( 'Distributable package', () => {
 		build();
 
 		const entries = fs.readdirSync( BUILD_DIR ).sort();
-		expect( entries ).toEqual( expect.arrayContaining( [ 'includes', 'readme.txt', 'simple-content-order.php', 'uninstall.php' ] ) );
+		expect( entries ).toEqual( expect.arrayContaining( [ 'includes', 'readme.txt', 'sortline.php', 'uninstall.php' ] ) );
 		for ( const entry of entries ) {
 			expect( SHIPPED_ENTRIES, `unexpected "${ entry }" in the build` ).toContain( entry );
 		}
@@ -99,12 +99,35 @@ test.describe( 'Distributable package', () => {
 		}
 	} );
 
+	test( 'nothing in the code, the tests or the build carries the name used before Sortline', () => {
+		build();
+
+		// Any spelling of the previous name: slug, snake case, namespace, constant, title, camel case.
+		const previousName = /simple[-_ ]?content[-_ ]?order/i;
+		// The ADRs keep the history of the name on purpose (ADR 0004).
+		const history = /^docs\/adr\//;
+
+		const sources = trackedFiles()
+			.filter( ( file ) => ! history.test( file ) && fs.existsSync( path.join( ROOT, file ) ) )
+			.map( ( file ) => ( { label: file, file: path.join( ROOT, file ) } ) );
+		const shipped = listFiles( BUILD_DIR ).map( ( file ) => ( {
+			label: `build/sortline/${ file }`,
+			file: path.join( BUILD_DIR, file ),
+		} ) );
+		expect( shipped.map( ( { label } ) => label ) ).toContain( 'build/sortline/sortline.php' );
+
+		const residues = [ ...sources, ...shipped ].filter(
+			( { label, file } ) => previousName.test( label ) || previousName.test( fs.readFileSync( file, 'latin1' ) )
+		);
+		expect( residues.map( ( { label } ) => label ) ).toEqual( [] );
+	} );
+
 	test( 'build/ and zip files are not tracked by git', () => {
 		build( [ '--zip' ] );
 
 		const ignored = execFileSync(
 			'git',
-			[ 'check-ignore', 'build/simple-content-order/simple-content-order.php', 'build/simple-content-order.zip', 'other.zip' ],
+			[ 'check-ignore', 'build/sortline/sortline.php', 'build/sortline.zip', 'other.zip' ],
 			{ cwd: ROOT, encoding: 'utf8' }
 		)
 			.trim()
@@ -118,18 +141,18 @@ test.describe( 'Distributable package', () => {
 		test.beforeEach( removeZipInstall );
 		test.afterEach( removeZipInstall );
 
-		test( 'npm run zip packs simple-content-order/ at the root, installs from Plugins > Add New and activates', async ( {
+		test( 'npm run zip packs sortline/ at the root, installs from Plugins > Add New and activates', async ( {
 			page,
 		} ) => {
 			build( [ '--zip' ] );
 
 			const entries = execFileSync( 'unzip', [ '-Z1', ZIP ], { encoding: 'utf8' } ).trim().split( '\n' );
 			for ( const entry of entries ) {
-				expect( entry ).toMatch( /^simple-content-order\// );
+				expect( entry ).toMatch( /^sortline\// );
 			}
 			const zippedFiles = entries
 				.filter( ( entry ) => ! entry.endsWith( '/' ) )
-				.map( ( entry ) => entry.replace( /^simple-content-order\//, '' ) )
+				.map( ( entry ) => entry.replace( /^sortline\//, '' ) )
 				.sort();
 			expect( zippedFiles ).toEqual( listFiles( BUILD_DIR ) );
 
@@ -137,7 +160,7 @@ test.describe( 'Distributable package', () => {
 
 			const row = page.locator( ZIP_INSTALL_ROW );
 			await expect( row ).toHaveClass( /\bactive\b/ );
-			await expect( row.locator( '.plugin-title strong' ) ).toHaveText( 'Simple Content Order' );
+			await expect( row.locator( '.plugin-title strong' ) ).toHaveText( 'Sortline' );
 			const body = await page.locator( 'body' ).innerText();
 			expect( body ).not.toMatch( /(Fatal error|Parse error|Warning|Notice|Deprecated):\s/ );
 		} );

@@ -1,5 +1,5 @@
 {
-	"name": "toms15/simple-content-order",
+	"name": "toms15/sortline",
 	"description": "Set a manual order for posts and custom post types.",
 	"type": "wordpress-plugin",
 	"license": "GPL-2.0-or-later",

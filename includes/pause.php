@@ -9,10 +9,10 @@
  * starts the highest ID of the post type is recorded, and every post above it
  * was created later (see docs/adr/0003-pausa-riconosciuta-dall-id.md).
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * lacks it (updated from a version without pauses) gets it on its first
  * request, see end_pauses_of_sortable_post_types().
  */
-const PAUSES_OPTION = 'simple_content_order_paused_post_types';
+const PAUSES_OPTION = 'sortline_paused_post_types';
 
 /**
  * Returns the post types in pause, with the highest post ID recorded when each pause started.

@@ -3,10 +3,10 @@
  * Pagina Ordina: the screen, next to "All items" of each post type ordinabile,
  * that lists its posts in the ordine manuale.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * plugin's menu, where the screen URL is `admin.php?page=<slug>` and holds
  * nothing else that tells one post type from another.
  */
-const REORDER_PAGE_PREFIX = 'simple-content-order-reorder-';
+const REORDER_PAGE_PREFIX = 'sortline-reorder-';
 
 /**
  * Priority on `admin_menu` at which the Pagina Ordina entries are added.
@@ -33,12 +33,12 @@ const REORDER_MENU_PRIORITY = 1000;
 /**
  * Handle of the Pagina Ordina stylesheet.
  */
-const REORDER_STYLE_HANDLE = 'simple-content-order-reorder';
+const REORDER_STYLE_HANDLE = 'sortline-reorder';
 
 /**
  * Handle of the Pagina Ordina script.
  */
-const REORDER_SCRIPT_HANDLE = 'simple-content-order-reorder';
+const REORDER_SCRIPT_HANDLE = 'sortline-reorder';
 
 /**
  * Icons of the move buttons of each row, by direction: the path of a 256×256
@@ -78,7 +78,7 @@ function get_reorder_page_title( string $post_type ): string {
 	}
 
 	/* translators: %s: post type plural name, e.g. "Posts". */
-	return sprintf( __( 'Reorder %s', 'simple-content-order' ), $object->labels->name );
+	return sprintf( __( 'Reorder %s', 'sortline' ), $object->labels->name );
 }
 
 /**
@@ -277,7 +277,7 @@ function add_reorder_pages(): void {
 		$hook = add_submenu_page(
 			$entry['parent'],
 			get_reorder_page_title( $post_type ),
-			__( 'Reorder', 'simple-content-order' ),
+			__( 'Reorder', 'sortline' ),
 			$capability,
 			get_reorder_page_slug( $post_type ),
 			static function () use ( $post_type ): void {
@@ -310,7 +310,7 @@ add_action( 'admin_menu', __NAMESPACE__ . '\add_reorder_pages', REORDER_MENU_PRI
  */
 function load_reorder_page( string $post_type ): void {
 	if ( ! current_user_can_reorder( $post_type ) ) {
-		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'simple-content-order' ), 403 );
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'sortline' ), 403 );
 	}
 
 	// A no-op once the post type is in the initialized record.
@@ -340,7 +340,7 @@ function enqueue_reorder_assets(): void {
 		VERSION,
 		array( 'in_footer' => true )
 	);
-	wp_set_script_translations( REORDER_SCRIPT_HANDLE, 'simple-content-order', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
+	wp_set_script_translations( REORDER_SCRIPT_HANDLE, 'sortline', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
 }
 
 /**
@@ -357,41 +357,41 @@ function render_reorder_page( string $post_type ): void {
 	$posts = $list['posts'];
 	?>
 	<div class="wrap">
-		<h1 id="simple-content-order-title"><?php echo esc_html( $title ); ?></h1>
+		<h1 id="sortline-title"><?php echo esc_html( $title ); ?></h1>
 
 		<?php if ( ! $posts ) : ?>
-			<p class="simple-content-order-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
+			<p class="sortline-empty"><?php echo esc_html( get_post_type_object( $post_type )->labels->not_found ); ?></p>
 		<?php else : ?>
-			<p class="description"><?php esc_html_e( 'Drag the items, or move them with the arrow buttons, into the order you want, then save it.', 'simple-content-order' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Drag the items, or move them with the arrow buttons, into the order you want, then save it.', 'sortline' ); ?></p>
 
-			<div class="simple-content-order-layout">
+			<div class="sortline-layout">
 				<?php // The sidebar on wide screens; below 850px, with the notice, a bar above the list. ?>
-				<div class="simple-content-order-toolbar">
-					<div class="simple-content-order-sidebar postbox">
-						<h2 class="simple-content-order-sidebar-title"><?php echo esc_html_x( 'Order', 'title of the box holding Save order and Reset order', 'simple-content-order' ); ?></h2>
-						<div class="simple-content-order-save-action">
-							<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
-								<?php esc_html_e( 'Save order', 'simple-content-order' ); ?>
+				<div class="sortline-toolbar">
+					<div class="sortline-sidebar postbox">
+						<h2 class="sortline-sidebar-title"><?php echo esc_html_x( 'Order', 'title of the box holding Save order and Reset order', 'sortline' ); ?></h2>
+						<div class="sortline-save-action">
+							<button type="button" id="sortline-save" class="button button-primary" disabled>
+								<?php esc_html_e( 'Save order', 'sortline' ); ?>
 							</button>
 							<span class="spinner"></span>
 						</div>
-						<div class="simple-content-order-reset-action">
+						<div class="sortline-reset-action">
 							<?php // Starts disabled, as it does nothing without the script; the script enables it for good. ?>
-							<button type="button" id="simple-content-order-reset" class="button-link" disabled>
-								<?php esc_html_e( 'Reset order', 'simple-content-order' ); ?>
+							<button type="button" id="sortline-reset" class="button-link" disabled>
+								<?php esc_html_e( 'Reset order', 'sortline' ); ?>
 							</button>
 						</div>
 					</div>
-					<div id="simple-content-order-notice" class="simple-content-order-notice notice inline" hidden><p></p></div>
+					<div id="sortline-notice" class="sortline-notice notice inline" hidden><p></p></div>
 				</div>
 
 				<ol
-					id="simple-content-order-list"
-					class="simple-content-order-list"
+					id="sortline-list"
+					class="sortline-list"
 					data-post-type="<?php echo esc_attr( $post_type ); ?>"
 					data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
 					data-state="<?php echo esc_attr( $list['state'] ); ?>"
-					aria-labelledby="simple-content-order-title"
+					aria-labelledby="sortline-title"
 				>
 					<?php
 					foreach ( $posts as $post ) {
@@ -428,7 +428,7 @@ function render_reorder_page( string $post_type ): void {
 function render_reorder_item( \WP_Post $post ): void {
 	$title = get_the_title( $post );
 	if ( '' === $title ) {
-		$title = __( '(no title)', 'simple-content-order' );
+		$title = __( '(no title)', 'sortline' );
 	}
 
 	$status = get_post_status_object( $post->post_status );
@@ -437,44 +437,44 @@ function render_reorder_item( \WP_Post $post ): void {
 
 	$moves = array(
 		/* translators: %s: post title. */
-		'top'    => __( 'Move “%s” to the top', 'simple-content-order' ),
+		'top'    => __( 'Move “%s” to the top', 'sortline' ),
 		/* translators: %s: post title. */
-		'up'     => __( 'Move “%s” up', 'simple-content-order' ),
+		'up'     => __( 'Move “%s” up', 'sortline' ),
 		/* translators: %s: post title. */
-		'down'   => __( 'Move “%s” down', 'simple-content-order' ),
+		'down'   => __( 'Move “%s” down', 'sortline' ),
 		/* translators: %s: post title. */
-		'bottom' => __( 'Move “%s” to the bottom', 'simple-content-order' ),
+		'bottom' => __( 'Move “%s” to the bottom', 'sortline' ),
 	);
 	?>
-	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-date="<?php echo esc_attr( $post->post_date ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
-		<div class="simple-content-order-item-details">
-			<span class="simple-content-order-item-title"><?php echo esc_html( $title ); ?></span>
+	<li class="sortline-item" id="sortline-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-date="<?php echo esc_attr( $post->post_date ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
+		<div class="sortline-item-details">
+			<span class="sortline-item-title"><?php echo esc_html( $title ); ?></span>
 			<?php if ( $edit ) : ?>
-				<a class="simple-content-order-item-edit" href="<?php echo esc_url( $edit ); ?>">
-					<?php esc_html_e( 'Edit', 'simple-content-order' ); ?>
+				<a class="sortline-item-edit" href="<?php echo esc_url( $edit ); ?>">
+					<?php esc_html_e( 'Edit', 'sortline' ); ?>
 					<span class="screen-reader-text">
 						<?php
 						/* translators: %s: post title. */
-						echo esc_html( sprintf( __( '“%s”', 'simple-content-order' ), $title ) );
+						echo esc_html( sprintf( __( '“%s”', 'sortline' ), $title ) );
 						?>
 					</span>
 				</a>
 			<?php endif; ?>
-			<span class="simple-content-order-item-id">
+			<span class="sortline-item-id">
 				<?php
 				/* translators: %d: post ID. */
-				echo esc_html( sprintf( __( 'ID: %d', 'simple-content-order' ), $post->ID ) );
+				echo esc_html( sprintf( __( 'ID: %d', 'sortline' ), $post->ID ) );
 				?>
 			</span>
-			<span class="simple-content-order-status simple-content-order-status-<?php echo esc_attr( sanitize_html_class( $post->post_status ) ); ?>"><?php echo esc_html( $label ); ?></span>
+			<span class="sortline-status sortline-status-<?php echo esc_attr( sanitize_html_class( $post->post_status ) ); ?>"><?php echo esc_html( $label ); ?></span>
 		</div>
-		<div class="simple-content-order-item-move">
+		<div class="sortline-item-move">
 			<?php
 			foreach ( $moves as $direction => $format ) :
 				$name = sprintf( $format, $title );
 				?>
-				<button type="button" class="simple-content-order-move simple-content-order-move-<?php echo esc_attr( $direction ); ?>" title="<?php echo esc_attr( $name ); ?>" disabled>
-					<svg class="simple-content-order-move-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="<?php echo esc_attr( MOVE_ICONS[ $direction ] ); ?>"/></svg>
+				<button type="button" class="sortline-move sortline-move-<?php echo esc_attr( $direction ); ?>" title="<?php echo esc_attr( $name ); ?>" disabled>
+					<svg class="sortline-move-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="<?php echo esc_attr( MOVE_ICONS[ $direction ] ); ?>"/></svg>
 					<span class="screen-reader-text"><?php echo esc_html( $name ); ?></span>
 				</button>
 			<?php endforeach; ?>

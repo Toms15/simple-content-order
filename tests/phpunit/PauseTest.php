@@ -3,23 +3,23 @@
  * Tests for the pausa dell'ordinamento: the posts created while a post type was
  * not ordinabile go to the top of its ordine manuale when it is ordinabile again.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
-use function SimpleContentOrder\end_pause;
-use function SimpleContentOrder\end_pauses_of_sortable_post_types;
-use function SimpleContentOrder\get_manual_order_posts;
-use function SimpleContentOrder\get_paused_post_types;
-use function SimpleContentOrder\save_manual_order;
-use function SimpleContentOrder\start_pauses;
+use function Sortline\end_pause;
+use function Sortline\end_pauses_of_sortable_post_types;
+use function Sortline\get_manual_order_posts;
+use function Sortline\get_paused_post_types;
+use function Sortline\save_manual_order;
+use function Sortline\start_pauses;
 
-use const SimpleContentOrder\INITIALIZED_OPTION;
-use const SimpleContentOrder\PAUSES_OPTION;
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\INITIALIZED_OPTION;
+use const Sortline\PAUSES_OPTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * The pause starts when a post type ordinabile leaves the Impostazioni di
@@ -34,12 +34,12 @@ class PauseTest extends WP_UnitTestCase {
 	/**
 	 * Plugin basename as WordPress sees it.
 	 */
-	private const BASENAME = 'simple-content-order/simple-content-order.php';
+	private const BASENAME = 'sortline/sortline.php';
 
 	/**
 	 * Callback that places a post first when it is created.
 	 */
-	private const PLACE_NEW_POSTS = 'SimpleContentOrder\on_post_status_transition';
+	private const PLACE_NEW_POSTS = 'Sortline\on_post_status_transition';
 
 	/**
 	 * Registers the test post types; Posts and sco_test_flat start as ordinabili, already initialized.
@@ -394,7 +394,7 @@ class PauseTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'sco_test_flat', get_paused_post_types() );
 
 		$this->register_post_types();
-		$this->assertSame( PHP_INT_MAX, has_action( 'wp_loaded', 'SimpleContentOrder\end_pauses_of_sortable_post_types' ) );
+		$this->assertSame( PHP_INT_MAX, has_action( 'wp_loaded', 'Sortline\end_pauses_of_sortable_post_types' ) );
 		end_pauses_of_sortable_post_types();
 
 		$this->assertSame( array( $new['F'], $new['E'], $new['D'], $old['A'], $old['C'], $old['B'] ), $this->order() );

@@ -4,10 +4,10 @@
  * the post types ordinabili, and the public API that tells whether a post type
  * is one of them.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -19,17 +19,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Saving keeps only the post types eligible at that moment: the slug of a
  * post type that is not registered when the option is saved is dropped.
  */
-const SETTINGS_OPTION = 'simple_content_order_post_types';
+const SETTINGS_OPTION = 'sortline_post_types';
 
 /**
  * Settings group of the option, also the base of the form nonce action.
  */
-const SETTINGS_GROUP = 'simple-content-order';
+const SETTINGS_GROUP = 'sortline';
 
 /**
  * Slug of the Impostazioni di ordinamento screen under Tools.
  */
-const SETTINGS_PAGE = 'simple-content-order';
+const SETTINGS_PAGE = 'sortline';
 
 /**
  * Capability required to see and save the Impostazioni di ordinamento.
@@ -146,8 +146,8 @@ add_action( 'init', __NAMESPACE__ . '\register_settings' );
  */
 function add_settings_page(): void {
 	add_management_page(
-		__( 'Content Order Settings', 'simple-content-order' ),
-		__( 'Content Order', 'simple-content-order' ),
+		__( 'Content Order Settings', 'sortline' ),
+		__( 'Content Order', 'sortline' ),
 		SETTINGS_CAPABILITY,
 		SETTINGS_PAGE,
 		__NAMESPACE__ . '\render_settings_page'
@@ -162,7 +162,7 @@ add_action( 'admin_menu', __NAMESPACE__ . '\add_settings_page' );
  */
 function render_settings_page(): void {
 	if ( ! current_user_can( SETTINGS_CAPABILITY ) ) {
-		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'simple-content-order' ), 403 );
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'sortline' ), 403 );
 	}
 
 	$sortable = get_sortable_post_types();
@@ -177,10 +177,10 @@ function render_settings_page(): void {
 
 			<table class="form-table" role="presentation">
 				<tr>
-					<th scope="row"><?php esc_html_e( 'Sortable post types', 'simple-content-order' ); ?></th>
+					<th scope="row"><?php esc_html_e( 'Sortable post types', 'sortline' ); ?></th>
 					<td>
-						<fieldset id="simple-content-order-post-types">
-							<legend class="screen-reader-text"><?php esc_html_e( 'Sortable post types', 'simple-content-order' ); ?></legend>
+						<fieldset id="sortline-post-types">
+							<legend class="screen-reader-text"><?php esc_html_e( 'Sortable post types', 'sortline' ); ?></legend>
 							<?php foreach ( get_eligible_post_types() as $slug => $post_type ) : ?>
 								<label>
 									<input
@@ -195,7 +195,7 @@ function render_settings_page(): void {
 								<br />
 							<?php endforeach; ?>
 							<p class="description">
-								<?php esc_html_e( 'Choose the post types whose content you want to put in a manual order.', 'simple-content-order' ); ?>
+								<?php esc_html_e( 'Choose the post types whose content you want to put in a manual order.', 'sortline' ); ?>
 							</p>
 						</fieldset>
 					</td>

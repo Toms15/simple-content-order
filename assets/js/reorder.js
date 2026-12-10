@@ -16,25 +16,25 @@
  * a 409. The page then asks to reload and keeps the unsaved changes on screen,
  * with "Save order" off, until it is reloaded.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 ( function ( $, wp ) {
 	'use strict';
 
 	const { __, sprintf } = wp.i18n;
 
-	const list = document.getElementById( 'simple-content-order-list' );
+	const list = document.getElementById( 'sortline-list' );
 	if ( ! list ) {
 		return;
 	}
 
-	const saveButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'simple-content-order-save' ) );
-	const resetButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'simple-content-order-reset' ) );
-	const notice = /** @type {HTMLElement} */ ( document.getElementById( 'simple-content-order-notice' ) );
+	const saveButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'sortline-save' ) );
+	const resetButton = /** @type {HTMLButtonElement} */ ( document.getElementById( 'sortline-reset' ) );
+	const notice = /** @type {HTMLElement} */ ( document.getElementById( 'sortline-notice' ) );
 	const spinner = saveButton.parentElement?.querySelector( '.spinner' );
 
 	/** Selector of the move buttons of a row. */
-	const MOVE_BUTTONS = '.simple-content-order-move-top, .simple-content-order-move-up, .simple-content-order-move-down, .simple-content-order-move-bottom';
+	const MOVE_BUTTONS = '.sortline-move-top, .sortline-move-up, .sortline-move-down, .sortline-move-bottom';
 
 	const state = {
 		/** IDs in the order last saved (or loaded), first to last. */
@@ -106,8 +106,8 @@
 	function updateMoveButtons() {
 		state.edgeButtons.forEach( ( button ) => ( button.disabled = false ) );
 		state.edgeButtons = [
-			...( list.firstElementChild?.querySelectorAll( '.simple-content-order-move-top, .simple-content-order-move-up' ) ?? [] ),
-			...( list.lastElementChild?.querySelectorAll( '.simple-content-order-move-down, .simple-content-order-move-bottom' ) ?? [] ),
+			...( list.firstElementChild?.querySelectorAll( '.sortline-move-top, .sortline-move-up' ) ?? [] ),
+			...( list.lastElementChild?.querySelectorAll( '.sortline-move-down, .sortline-move-bottom' ) ?? [] ),
 		].map( ( button ) => /** @type {HTMLButtonElement} */ ( button ) );
 		state.edgeButtons.forEach( ( button ) => ( button.disabled = true ) );
 	}
@@ -126,7 +126,7 @@
 	 * a new width wrapped its title differently.
 	 */
 	function measureRows() {
-		list.classList.remove( 'simple-content-order-list-measured' );
+		list.classList.remove( 'sortline-list-measured' );
 		const rows = /** @type {HTMLElement[]} */ ( Array.from( list.children ) );
 		const heights = rows.map( ( row ) => {
 			const style = window.getComputedStyle( row );
@@ -135,7 +135,7 @@
 			return row.getBoundingClientRect().height - frame;
 		} );
 		rows.forEach( ( row, index ) => row.style.setProperty( 'contain-intrinsic-block-size', `${ heights[ index ] }px` ) );
-		list.classList.add( 'simple-content-order-list-measured' );
+		list.classList.add( 'sortline-list-measured' );
 	}
 
 	/**
@@ -163,10 +163,10 @@
 	 * @param {HTMLButtonElement} button The move button pressed.
 	 */
 	function moveRow( button ) {
-		const row = /** @type {HTMLElement} */ ( button.closest( '.simple-content-order-item' ) );
-		const up = button.classList.contains( 'simple-content-order-move-up' );
-		const down = button.classList.contains( 'simple-content-order-move-down' );
-		const toTop = button.classList.contains( 'simple-content-order-move-top' );
+		const row = /** @type {HTMLElement} */ ( button.closest( '.sortline-item' ) );
+		const up = button.classList.contains( 'sortline-move-up' );
+		const down = button.classList.contains( 'sortline-move-down' );
+		const toTop = button.classList.contains( 'sortline-move-top' );
 
 		if ( up || down ) {
 			const neighbour = up ? row.previousElementSibling : row.nextElementSibling;
@@ -187,14 +187,14 @@
 		// At an end of the list the pressed button is now disabled: the row's way back takes the focus.
 		const towardsTop = up || toTop;
 		const target = button.disabled
-			? row.querySelector( towardsTop ? '.simple-content-order-move-down' : '.simple-content-order-move-up' )
+			? row.querySelector( towardsTop ? '.sortline-move-down' : '.sortline-move-up' )
 			: button;
 		/** @type {HTMLButtonElement|null} */ ( target )?.focus();
 
 		const position = Array.prototype.indexOf.call( list.children, row ) + 1;
 		wp.a11y.speak(
 			/* translators: 1: new position of the item, 2: number of items. */
-			sprintf( __( 'Moved to position %1$d of %2$d.', 'simple-content-order' ), position, list.children.length ),
+			sprintf( __( 'Moved to position %1$d of %2$d.', 'sortline' ), position, list.children.length ),
 			'polite'
 		);
 	}
@@ -232,7 +232,7 @@
 		const sorted = [ ...rows ].sort( byPublicationDate );
 
 		if ( sorted.every( ( row, index ) => row === rows[ index ] ) ) {
-			wp.a11y.speak( __( 'The order is already by publication date.', 'simple-content-order' ), 'polite' );
+			wp.a11y.speak( __( 'The order is already by publication date.', 'sortline' ), 'polite' );
 			return;
 		}
 
@@ -241,7 +241,7 @@
 		sorted.forEach( ( row ) => fragment.appendChild( row ) );
 		list.appendChild( fragment );
 		orderChanged();
-		wp.a11y.speak( __( 'Order reset to publication date. Save to confirm it.', 'simple-content-order' ), 'polite' );
+		wp.a11y.speak( __( 'Order reset to publication date. Save to confirm it.', 'sortline' ), 'polite' );
 	}
 
 	/**
@@ -263,7 +263,7 @@
 			method: 'POST',
 			dataType: 'json',
 			data: {
-				action: 'simple-content-order-save-order',
+				action: 'sortline-save-order',
 				post_type: list.dataset.postType,
 				nonce: list.dataset.nonce,
 				// One field, not one per post: PHP drops fields past max_input_vars.
@@ -279,13 +279,13 @@
 					list.dataset.state = response.data.state;
 					showNotice( 'success', response.data.message );
 				} else {
-					showNotice( 'error', response?.data?.message || __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
+					showNotice( 'error', response?.data?.message || __( 'The order could not be saved. Please try again.', 'sortline' ) );
 				}
 			} )
 			.fail( ( xhr ) => {
 				// Nothing was written: the rows stay as they are, for the user to see before reloading.
 				state.conflict = 409 === xhr.status;
-				showNotice( 'error', xhr.responseJSON?.data?.message || __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
+				showNotice( 'error', xhr.responseJSON?.data?.message || __( 'The order could not be saved. Please try again.', 'sortline' ) );
 			} )
 			.always( () => {
 				state.saving = false;
@@ -300,7 +300,7 @@
 	 * far into document order on each step: with ~1000 rows that alone takes
 	 * seconds, twice while the list is set up.
 	 */
-	$.widget( 'simpleContentOrder.simpleContentOrderSortable', $.ui.sortable, {
+	$.widget( 'sortline.sortlineSortable', $.ui.sortable, {
 		_setHandleClassName() {
 			try {
 				this._removeClass( this.element.find( '.ui-sortable-handle' ), 'ui-sortable-handle' );
@@ -316,13 +316,13 @@
 		},
 	} );
 
-	$( list ).simpleContentOrderSortable( {
+	$( list ).sortlineSortable( {
 		items: '> li',
 		axis: 'y',
 		cursor: 'move',
 		// Links keep working as links.
 		cancel: 'a, button, input',
-		placeholder: 'simple-content-order-placeholder',
+		placeholder: 'sortline-placeholder',
 		forcePlaceholderSize: true,
 		tolerance: 'pointer',
 		update: orderChanged,
@@ -366,7 +366,7 @@
 			resizeTimer = window.setTimeout( measureRowsIfResized, 200 );
 		}
 	} ).observe( list );
-	$( list ).simpleContentOrderSortable( 'option', 'stop', measureRowsIfResized );
+	$( list ).sortlineSortable( 'option', 'stop', measureRowsIfResized );
 
 	window.addEventListener( 'beforeunload', ( event ) => {
 		if ( state.saving || hasUnsavedChanges() ) {

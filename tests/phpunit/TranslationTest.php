@@ -2,10 +2,10 @@
 /**
  * Tests for the bundled Italian translation.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
@@ -19,7 +19,7 @@ class TranslationTest extends WP_UnitTestCase {
 	/**
 	 * Text domain of the plugin.
 	 */
-	private const DOMAIN = 'simple-content-order';
+	private const DOMAIN = 'sortline';
 
 	/**
 	 * Locale of the bundled translation.
@@ -60,7 +60,7 @@ class TranslationTest extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private static function languages_file( string $file ): string {
-		return dirname( \SimpleContentOrder\PLUGIN_FILE ) . '/languages/' . $file;
+		return dirname( \Sortline\PLUGIN_FILE ) . '/languages/' . $file;
 	}
 
 	/**
@@ -81,14 +81,14 @@ class TranslationTest extends WP_UnitTestCase {
 	private function use_italian(): void {
 		add_filter( 'pre_determine_locale', array( $this, 'italian_locale' ) );
 		unload_textdomain( self::DOMAIN );
-		\SimpleContentOrder\load_textdomain();
+		\Sortline\load_textdomain();
 	}
 
 	/**
 	 * The .pot belongs to the plugin's text domain and lists its strings.
 	 */
 	public function test_pot_lists_the_plugin_strings(): void {
-		$pot = self::read_po( 'simple-content-order.pot' );
+		$pot = self::read_po( 'sortline.pot' );
 
 		$this->assertSame( self::DOMAIN, $pot->headers['X-Domain'] ?? null );
 		$this->assertArrayHasKey( 'Save order', $pot->entries );
@@ -100,7 +100,7 @@ class TranslationTest extends WP_UnitTestCase {
 	 * Every string with a placeholder tells translators what goes in it.
 	 */
 	public function test_pot_explains_every_placeholder(): void {
-		$pot          = self::read_po( 'simple-content-order.pot' );
+		$pot          = self::read_po( 'sortline.pot' );
 		$placeholders = 0;
 
 		foreach ( $pot->entries as $key => $entry ) {
@@ -121,8 +121,8 @@ class TranslationTest extends WP_UnitTestCase {
 	 * and no string the .pot no longer has.
 	 */
 	public function test_italian_po_translates_every_string(): void {
-		$pot = self::read_po( 'simple-content-order.pot' );
-		$po  = self::read_po( 'simple-content-order-it_IT.po' );
+		$pot = self::read_po( 'sortline.pot' );
+		$po  = self::read_po( 'sortline-it_IT.po' );
 
 		$this->assertSame( self::LOCALE, $po->headers['Language'] ?? null );
 		$this->assertEqualsCanonicalizing( array_keys( $pot->entries ), array_keys( $po->entries ) );
@@ -137,9 +137,9 @@ class TranslationTest extends WP_UnitTestCase {
 	 * The .mo holds the same translations as the .po it is compiled from.
 	 */
 	public function test_italian_mo_matches_po(): void {
-		$po = self::read_po( 'simple-content-order-it_IT.po' );
+		$po = self::read_po( 'sortline-it_IT.po' );
 		$mo = new \MO();
-		$this->assertTrue( $mo->import_from_file( self::languages_file( 'simple-content-order-it_IT.mo' ) ) );
+		$this->assertTrue( $mo->import_from_file( self::languages_file( 'sortline-it_IT.mo' ) ) );
 
 		$this->assertEqualsCanonicalizing( array_keys( $po->entries ), array_keys( $mo->entries ) );
 		foreach ( $po->entries as $key => $entry ) {
@@ -152,7 +152,7 @@ class TranslationTest extends WP_UnitTestCase {
 	 * string the .po takes from that script.
 	 */
 	public function test_script_translations_cover_the_javascript_strings(): void {
-		$po      = self::read_po( 'simple-content-order-it_IT.po' );
+		$po      = self::read_po( 'sortline-it_IT.po' );
 		$scripts = array();
 		foreach ( $po->entries as $key => $entry ) {
 			foreach ( $entry->references as $reference ) {
@@ -166,9 +166,9 @@ class TranslationTest extends WP_UnitTestCase {
 
 		$this->use_italian();
 		foreach ( $scripts as $script => $entries ) {
-			$handle = 'simple-content-order-test-' . basename( $script, '.js' );
-			wp_register_script( $handle, plugins_url( $script, \SimpleContentOrder\PLUGIN_FILE ), array(), \SimpleContentOrder\VERSION, true );
-			$json = load_script_textdomain( $handle, self::DOMAIN, dirname( \SimpleContentOrder\PLUGIN_FILE ) . '/languages' );
+			$handle = 'sortline-test-' . basename( $script, '.js' );
+			wp_register_script( $handle, plugins_url( $script, \Sortline\PLUGIN_FILE ), array(), \Sortline\VERSION, true );
+			$json = load_script_textdomain( $handle, self::DOMAIN, dirname( \Sortline\PLUGIN_FILE ) . '/languages' );
 			wp_deregister_script( $handle );
 
 			$this->assertIsString( $json, "{$script} has its JSON." );
@@ -186,12 +186,12 @@ class TranslationTest extends WP_UnitTestCase {
 		register_post_type( 'sco_translated', array( 'label' => 'Libri' ) );
 		$this->use_italian();
 
-		$this->assertSame( 'Ordina', __( 'Reorder', 'simple-content-order' ) );
-		$this->assertSame( 'Ordina Libri', \SimpleContentOrder\get_reorder_page_title( 'sco_translated' ) );
-		$this->assertSame( 'Salva ordine', __( 'Save order', 'simple-content-order' ) );
-		$this->assertSame( 'Ordine salvato.', __( 'Order saved.', 'simple-content-order' ) );
-		$this->assertSame( 'Impostazioni di ordinamento', __( 'Content Order Settings', 'simple-content-order' ) );
-		$this->assertSame( 'Post type ordinabili', __( 'Sortable post types', 'simple-content-order' ) );
+		$this->assertSame( 'Ordina', __( 'Reorder', 'sortline' ) );
+		$this->assertSame( 'Ordina Libri', \Sortline\get_reorder_page_title( 'sco_translated' ) );
+		$this->assertSame( 'Salva ordine', __( 'Save order', 'sortline' ) );
+		$this->assertSame( 'Ordine salvato.', __( 'Order saved.', 'sortline' ) );
+		$this->assertSame( 'Impostazioni di ordinamento', __( 'Content Order Settings', 'sortline' ) );
+		$this->assertSame( 'Post type ordinabili', __( 'Sortable post types', 'sortline' ) );
 
 		unregister_post_type( 'sco_translated' );
 	}

@@ -104,8 +104,8 @@ test.describe( 'Distributable package', () => {
 
 		// Any spelling of the previous name: slug, snake case, namespace, constant, title, camel case.
 		const previousName = /simple[-_ ]?content[-_ ]?order/i;
-		// The ADRs keep the history of the name on purpose (ADR 0004).
-		const history = /^docs\/adr\//;
+		// ADR 0004 records the previous name on purpose.
+		const history = /^docs\/adr\/0004-rinomina-in-sortline\.md$/;
 
 		const sources = trackedFiles()
 			.filter( ( file ) => ! history.test( file ) && fs.existsSync( path.join( ROOT, file ) ) )

@@ -22,6 +22,12 @@ if ( defined( 'WP_TESTS_CONFIG_FILE_PATH' ) ) {
  * @return void
  */
 function sortline_fixtures_register_post_types(): void {
+	// While the WordPress.org screenshots are taken, the site shows only the post types a real one would.
+	if ( get_option( 'sortline_fixtures_screenshots' ) ) {
+		sortline_fixtures_register_screenshot_post_types();
+		return;
+	}
+
 	register_post_type(
 		'sco_book',
 		array(
@@ -77,11 +83,54 @@ function sortline_fixtures_register_post_types(): void {
 add_action( 'init', 'sortline_fixtures_register_post_types' );
 
 /**
+ * Registers the post types of the WordPress.org screenshots (tests/e2e/screenshots.spec.js),
+ * in place of the test ones, whose slugs and labels mean nothing to a visitor.
+ *
+ * @return void
+ */
+function sortline_fixtures_register_screenshot_post_types(): void {
+	register_post_type(
+		'project',
+		array(
+			'labels'       => array(
+				'name'          => 'Projects',
+				'singular_name' => 'Project',
+				'add_new'       => 'Add Project',
+				'add_new_item'  => 'Add Project',
+			),
+			'public'       => true,
+			'show_in_rest' => true,
+			'menu_icon'    => 'dashicons-portfolio',
+			'supports'     => array( 'title', 'editor' ),
+		)
+	);
+	register_post_type(
+		'team_member',
+		array(
+			'labels'       => array(
+				'name'          => 'Team members',
+				'singular_name' => 'Team member',
+				'add_new'       => 'Add Team member',
+				'add_new_item'  => 'Add Team member',
+			),
+			'public'       => true,
+			'show_in_rest' => true,
+			'menu_icon'    => 'dashicons-groups',
+			'supports'     => array( 'title', 'editor' ),
+		)
+	);
+}
+
+/**
  * Adds the top-level menu of a stand-in plugin, which hosts the Issues post type.
  *
  * @return void
  */
 function sortline_fixtures_add_plugin_menu(): void {
+	if ( get_option( 'sortline_fixtures_screenshots' ) ) {
+		return;
+	}
+
 	add_menu_page( 'Fixture plugin', 'Fixture plugin', 'edit_posts', 'sco-fixture-plugin', '__return_null' );
 	add_submenu_page( 'sco-fixture-plugin', 'Fixture settings', 'Fixture settings', 'edit_posts', 'sco-fixture-settings', '__return_null' );
 }

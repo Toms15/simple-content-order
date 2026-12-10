@@ -4,19 +4,44 @@ Tags: order, sort, custom post type, drag and drop, menu order
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Set a manual order for posts and custom post types.
+Drag and drop manual order for posts and custom post types
 
 == Description ==
 
 Sortline lets you decide by hand the sequence of the content of one or more post types and shows the content in that order.
 
+Choose the sortable post types in Tools > Content Order, then open Reorder under the menu of each one, put its content in the order you want and save it. The manual order is the default order of those post types: the admin list, archives and queries that ask for no order of their own follow it, while a query that asks for another order still gets it.
+
+= Features =
+
+* **Reorder screen** under the menu of every sortable post type, listing its content in every status but trashed: published, scheduled, draft, pending, private.
+* **Drag and drop**, or move an item with the arrow buttons: to the top, up, down, to the bottom. The buttons work from the keyboard, and screen readers hear the new position after each move.
+* **Reset order** puts the content back in publication date order, newest first; like any other change, it counts once you save it.
+* **Safe saves**: if someone else changed the order after you opened the screen, Sortline saves nothing and asks you to reload, instead of overwriting their work.
+* **Any non-hierarchical post type**: posts and custom post types, including those shown in another plugin's menu.
+* **Followed where you expect it**: the admin list, archives, taxonomy archives, the blog home and any `new WP_Query` without `orderby`. Queries that ask for another order, such as a click on a column, searches and feeds, keep it.
+* **Asked for by name**: `'orderby' => 'manual'` in `WP_Query` and `get_posts()`, `?orderby=manual` in the REST API.
+* **Query Loop block**: a "Manual order" toggle in the block settings.
+* **New posts go first**, however they are created, without touching the order of the others.
+* **Sticky posts** stay where the manual order puts them.
+* **Nothing locked in**: the order is stored in each post's `menu_order`, a WordPress field. Deactivating the plugin removes nothing; deleting it removes only its settings.
+* **Multisite** ready, translation ready (Italian included), no external requests and no tracking.
+
 = Credits =
 
 The arrow icons of the Reorder screen are from [Phosphor Icons](https://phosphoricons.com/) (version 2, bold weight), released under the [MIT license](https://github.com/phosphor-icons/core/blob/main/LICENSE): Copyright (c) 2023 Phosphor Icons.
+
+== Installation ==
+
+1. In Plugins > Add New, search for "Sortline", then install and activate it. Or upload the `sortline` folder to `/wp-content/plugins/` and activate it in Plugins.
+2. Go to Tools > Content Order, tick the post types you want to sort and save.
+3. Open Reorder under the menu of a sortable post type, arrange its content and click "Save order".
+
+The first time a post type becomes sortable, its manual order follows the publication date, newest first, so nothing changes on the site until you reorder it.
 
 == Frequently Asked Questions ==
 
@@ -48,11 +73,19 @@ If, after you opened the Reorder screen, someone else saved an order, or a post 
 
 Deactivating removes nothing: activate the plugin again and everything is as you left it, with the posts created meanwhile at the top of the manual order. Deleting the plugin from the Plugins screen removes its settings (on a multisite network, from every site), and nothing else. The manual order stays in each post's `menu_order`, a WordPress field the plugin does not own, so the posts keep it; without the plugin, queries go back to sorting by date.
 
+== Screenshots ==
+
+1. The Reorder screen of a post type, with its content in every status and the "Save order" and "Reset order" sidebar.
+2. Dragging an item into a new place.
+3. Tools > Content Order, where you choose the sortable post types.
+4. The "Manual order" toggle of the Query Loop block.
+
 == Changelog ==
 
-= Unreleased =
-* The Reorder screen has a new look: each post is a card of its own, with lighter arrow icons on the right, and "Save order" and "Reset order" sit in a sidebar that stays in view.
-* Posts created while a post type is not sortable (taken out of the settings, or the plugin deactivated) go to the top of the manual order when it is sortable again. Such periods before this version were not recorded: the posts created during them stay where they are.
-
-= 0.1.0 =
+= 1.0.0 =
 * Initial release.
+
+== Upgrade Notice ==
+
+= 1.0.0 =
+Initial release.

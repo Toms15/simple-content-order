@@ -23,7 +23,7 @@ class PluginTest extends WP_UnitTestCase {
 	 * The main file is loaded and its bootstrap hook is registered.
 	 */
 	public function test_plugin_is_loaded(): void {
-		$this->assertSame( '0.1.0', \Sortline\VERSION );
+		$this->assertSame( '1.0.0', \Sortline\VERSION );
 		$this->assertNotFalse( has_action( 'init', 'Sortline\load_textdomain' ) );
 	}
 
@@ -35,6 +35,11 @@ class PluginTest extends WP_UnitTestCase {
 			\Sortline\PLUGIN_FILE,
 			array(
 				'Name'        => 'Plugin Name',
+				'Version'     => 'Version',
+				'Description' => 'Description',
+				'Author'      => 'Author',
+				'AuthorURI'   => 'Author URI',
+				'PluginURI'   => 'Plugin URI',
 				'TextDomain'  => 'Text Domain',
 				'RequiresWP'  => 'Requires at least',
 				'RequiresPHP' => 'Requires PHP',
@@ -43,6 +48,11 @@ class PluginTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'Sortline', $data['Name'] );
+		$this->assertSame( '1.0.0', $data['Version'] );
+		$this->assertSame( 'Drag and drop manual order for posts and custom post types', $data['Description'] );
+		$this->assertSame( 'Tommaso Costantini', $data['Author'] );
+		$this->assertSame( 'https://github.com/Toms15', $data['AuthorURI'] );
+		$this->assertSame( '', $data['PluginURI'] );
 		$this->assertSame( 'sortline', $data['TextDomain'] );
 		$this->assertSame( '6.5', $data['RequiresWP'] );
 		$this->assertSame( '8.1', $data['RequiresPHP'] );

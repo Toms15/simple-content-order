@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Sortline 0.1.0\n"
+"Project-Id-Version: Sortline 1.0.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sortline\n"
 "Last-Translator: Tommaso Costantini\n"
 "Language-Team: Italian\n"
@@ -18,11 +18,6 @@ msgstr ""
 #: sortline.php
 msgid "Sortline"
 msgstr "Sortline"
-
-#. Description of the plugin
-#: sortline.php
-msgid "Set a manual order for posts and custom post types and show content in that order."
-msgstr "Definisci un ordine manuale per articoli e post type personalizzati e mostra i contenuti in quell'ordine."
 
 #. Author of the plugin
 #: sortline.php
@@ -199,3 +194,13 @@ msgstr "Ordine ripristinato per data di pubblicazione. Salva per confermarlo."
 msgctxt "title of the box holding Save order and Reset order"
 msgid "Order"
 msgstr "Ordine"
+
+#. Description of the plugin
+#: sortline.php
+msgid "Drag and drop manual order for posts and custom post types"
+msgstr "Ordine manuale con drag and drop per articoli e post type personalizzati"
+
+#. Author URI of the plugin
+#: sortline.php
+msgid "https://github.com/Toms15"
+msgstr "https://github.com/Toms15"

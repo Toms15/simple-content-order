@@ -1,11 +1,12 @@
 <?php
 /**
  * Plugin Name:       Sortline
- * Description:       Set a manual order for posts and custom post types and show content in that order.
- * Version:           0.1.0
+ * Description:       Drag and drop manual order for posts and custom post types
+ * Version:           1.0.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Tommaso Costantini
+ * Author URI:        https://github.com/Toms15
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       sortline
@@ -19,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION     = '0.1.0';
+const VERSION     = '1.0.0';
 const PLUGIN_FILE = __FILE__;
 
 require_once __DIR__ . '/includes/sites.php';

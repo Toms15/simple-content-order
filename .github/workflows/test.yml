@@ -40,6 +40,12 @@ jobs:
           composer install --no-interaction --no-progress
           npx playwright install --with-deps chromium
 
+      - name: Install Subversion
+        # tests/e2e/deploy.spec.js publishes to a local SVN repository.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq subversion
+
       - name: Run checks
         run: npm test
 

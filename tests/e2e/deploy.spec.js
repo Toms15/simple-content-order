@@ -390,7 +390,7 @@ test.describe( 'releasing only commits on main', () => {
 } );
 
 test.describe( 'deploy workflow', () => {
-	/** @typedef {{name?: string, uses?: string, run?: string, if?: string, env?: Record<string, string>, with?: Record<string, unknown>}} Step */
+	/** @typedef {{name?: string, uses?: string, run?: string, shell?: string, if?: string, env?: Record<string, string>, with?: Record<string, unknown>}} Step */
 	const source = fs.readFileSync( path.join( ROOT, '.github/workflows/deploy.yml' ), 'utf8' );
 	const workflow = parse( source );
 	/** @type {{env?: Record<string, string>, environment?: string, steps: Step[]}[]} */
@@ -446,6 +446,56 @@ test.describe( 'deploy workflow', () => {
 		const fallback = /** @type {Step} */ ( steps.find( ( step ) => step.run?.includes( 'wporg-svn.sh local-repo' ) ) );
 		expect( fallback.if ).toBe( "github.event_name != 'push'" );
 		expect( steps.indexOf( fallback ) ).toBeLessThan( steps.findIndex( ( step ) => step.run?.includes( 'wporg-svn.sh prepare' ) ) );
+	} );
+
+	test.describe( 'picking the version', () => {
+		const pick = /** @type {Step} */ ( steps.find( ( step ) => step.name === 'Pick the version' ) );
+		/** @type {string} */
+		let dir;
+
+		/**
+		 * Runs the step's script as GitHub would, with a GITHUB_OUTPUT file of its own.
+		 *
+		 * @param {Record<string, string>} env Values of EVENT, TAG and INPUT_VERSION.
+		 * @return {{status: number|null, output: string, written: string}}
+		 */
+		function pickVersion( env ) {
+			const githubOutput = path.join( dir, `output-${ Math.random().toString( 36 ).slice( 2 ) }` );
+			fs.writeFileSync( githubOutput, '' );
+			const result = run( 'bash', [ '-e', '-c', pick.run ?? '' ], { EVENT: '', TAG: '', INPUT_VERSION: '', ...env, GITHUB_OUTPUT: githubOutput } );
+			return { ...result, written: fs.readFileSync( githubOutput, 'utf8' ) };
+		}
+
+		test.beforeAll( () => {
+			dir = fs.mkdtempSync( path.join( os.tmpdir(), 'sortline-pick-version-' ) );
+		} );
+
+		test.afterAll( () => {
+			fs.rmSync( dir, { recursive: true, force: true } );
+		} );
+
+		test( 'runs in bash, which the check relies on', () => {
+			expect( pick.shell ).toBe( 'bash' );
+		} );
+
+		test( 'takes the tag on a push, the typed-in version or the plugin header on a dry run', () => {
+			expect( pickVersion( { EVENT: 'push', TAG: '2.3.4' } ).written ).toBe( 'version=2.3.4\n' );
+			expect( pickVersion( { EVENT: 'workflow_dispatch', INPUT_VERSION: '5.6.7' } ).written ).toBe( 'version=5.6.7\n' );
+			const fromHeader = pickVersion( { EVENT: 'workflow_dispatch' } );
+			expect( fromHeader.status, fromHeader.output ).toBe( 0 );
+			expect( fromHeader.written ).toBe( `version=${ VERSION }\n` );
+		} );
+
+		test( 'rejects a typed-in value that is not a version before printing or writing it', () => {
+			for ( const value of [ `${ VERSION }\ninjected=1`, `v${ VERSION }`, '1.0', `${ VERSION } `, '::stop-commands::x' ] ) {
+				const result = pickVersion( { EVENT: 'workflow_dispatch', INPUT_VERSION: value } );
+				expect( result.status, JSON.stringify( value ) ).toBe( 1 );
+				expect( result.output ).toContain( 'The version must be MAJOR.MINOR.PATCH' );
+				expect( result.output ).not.toContain( value );
+				expect( result.output ).not.toContain( 'injected' );
+				expect( result.written, JSON.stringify( value ) ).toBe( '' );
+			}
+		} );
 	} );
 
 	test( 'reads only the repository, and pins third-party actions to commit SHAs', () => {

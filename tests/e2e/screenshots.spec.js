@@ -99,6 +99,17 @@ async function shoot( page, number, end ) {
 		const box = await end.boundingBox();
 		expect( box, 'the element to show is visible' ).toBeTruthy();
 		height = Math.min( viewport.height, Math.ceil( /** @type {any} */ ( box ).y + /** @type {any} */ ( box ).height + 24 ) );
+		// Down to the end of the admin menu item the cut would split in two.
+		const items = await page.locator( '#adminmenu > li' ).evaluateAll( ( elements ) =>
+			elements.map( ( element ) => {
+				const { top, bottom } = element.getBoundingClientRect();
+				return { top, bottom };
+			} )
+		);
+		const split = items.find( ( { top, bottom } ) => top < height && bottom > height );
+		if ( split ) {
+			height = Math.min( viewport.height, Math.ceil( split.bottom ) );
+		}
 	}
 	const file = path.join( OUTPUT_DIR, `screenshot-${ number }.png` );
 	await page.screenshot( { path: file, clip: { x: 0, y: 0, width: viewport.width, height }, animations: 'disabled', caret: 'hide' } );
@@ -165,6 +176,10 @@ test.describe( 'WordPress.org screenshots', () => {
 	} );
 
 	test.afterAll( async () => {
+		// beforeAll failed before reading the site: there is nothing to put back.
+		if ( ! before ) {
+			return;
+		}
 		// The test post types come back first, so the original settings can be saved again.
 		await runFixtures( [
 			{ op: 'delete_posts', ids: posts },
@@ -243,7 +258,31 @@ test.describe( 'WordPress.org screenshots', () => {
 
 		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
 		await expect( toggle ).toBeChecked();
-		await toggle.scrollIntoViewIfNeeded();
+		// The block settings start at the Display panel: the core "Order by" field above it
+		// keeps its own value while the toggle is on, and would contradict it.
+		const orderBy = page.getByRole( 'combobox', { name: 'Order by' } );
+		await page.locator( '.block-editor-block-inspector' ).getByRole( 'heading', { name: 'Display', exact: true } ).evaluate( ( heading ) => {
+			let area = heading.parentElement;
+			while ( area && ! ( area.scrollHeight > area.clientHeight && /auto|scroll/.test( getComputedStyle( area ).overflowY ) ) ) {
+				area = area.parentElement;
+			}
+			if ( ! area ) {
+				throw new Error( 'The block settings do not scroll.' );
+			}
+			// Blank room below the last panel, so Display can scroll up to the top.
+			area.style.paddingBottom = `${ area.clientHeight }px`;
+			const panel = heading.closest( '.components-tools-panel, .components-panel__body' ) || heading;
+			// Right below the tabs, which stay at the top of the sidebar.
+			const tabs = area.querySelector( '[role="tablist"]' );
+			const top = tabs ? tabs.getBoundingClientRect().bottom : area.getBoundingClientRect().top;
+			area.scrollTop += panel.getBoundingClientRect().top - top;
+		} );
+		// Hidden above the sidebar's tabs, which cover what scrolls under them.
+		const tabs = /** @type {any} */ ( await page.locator( '.editor-sidebar [role="tablist"]' ).first().boundingBox() );
+		const field = /** @type {any} */ ( await orderBy.boundingBox() );
+		expect( field.y + field.height ).toBeLessThanOrEqual( tabs.y + tabs.height );
+		await expect( toggle ).toBeInViewport( { ratio: 1 } );
+		await expect( page.locator( '.block-editor-block-inspector' ).getByRole( 'heading', { name: 'Display', exact: true } ) ).toBeInViewport( { ratio: 1 } );
 		const titles = page.frameLocator( 'iframe[name="editor-canvas"]' ).locator( '.wp-block-query .wp-block-post-title' ).filter( { visible: true } );
 		await expect( titles ).toHaveText( PROJECTS.filter( ( [ , status ] ) => 'publish' === status ).slice( 0, 6 ).map( ( [ title ] ) => title ) );
 		await page.mouse.move( 0, 0 );

@@ -75,7 +75,7 @@
 	}
 
 	/**
-	 * Shows a message next to "Save order" and announces it to screen readers.
+	 * Shows a message above the list and announces it to screen readers.
 	 *
 	 * @param {'success'|'error'} type    Kind of message.
 	 * @param {string}            message Text.
@@ -89,7 +89,7 @@
 	}
 
 	/**
-	 * Hides the message next to "Save order".
+	 * Hides the message above the list.
 	 */
 	function hideNotice() {
 		notice.hidden = true;

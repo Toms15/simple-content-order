@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-09T20:03:44+00:00\n"
+"POT-Creation-Date: 2026-12-10T11:34:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: simple-content-order\n"
@@ -30,72 +30,77 @@ msgid "Tommaso Costantini"
 msgstr ""
 
 #. translators: %s: post type plural name, e.g. "Posts".
-#: includes/reorder-page.php:66
+#: includes/reorder-page.php:81
 #, php-format
 msgid "Reorder %s"
 msgstr ""
 
-#: includes/reorder-page.php:265
+#: includes/reorder-page.php:280
 msgid "Reorder"
 msgstr ""
 
-#: includes/reorder-page.php:298
+#: includes/reorder-page.php:313
 #: includes/settings.php:165
 msgid "Sorry, you are not allowed to access this page."
 msgstr ""
 
-#: includes/reorder-page.php:350
+#: includes/reorder-page.php:365
 msgid "Drag the items, or move them with the arrow buttons, into the order you want, then save it."
 msgstr ""
 
-#: includes/reorder-page.php:354
+#: includes/reorder-page.php:371
+msgctxt "title of the box holding Save order and Reset order"
+msgid "Order"
+msgstr ""
+
+#: includes/reorder-page.php:374
 msgid "Save order"
 msgstr ""
 
-#: includes/reorder-page.php:358
+#: includes/reorder-page.php:381
 msgid "Reset order"
 msgstr ""
 
-#: includes/reorder-page.php:406
+#: includes/reorder-page.php:431
 msgid "(no title)"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:415
+#: includes/reorder-page.php:440
 #, php-format
 msgid "Move “%s” to the top"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:417
+#: includes/reorder-page.php:442
 #, php-format
 msgid "Move “%s” up"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:419
+#: includes/reorder-page.php:444
 #, php-format
 msgid "Move “%s” down"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:421
+#: includes/reorder-page.php:446
 #, php-format
 msgid "Move “%s” to the bottom"
 msgstr ""
 
-#: includes/reorder-page.php:429
+#: includes/reorder-page.php:454
 msgid "Edit"
 msgstr ""
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:433
+#: includes/reorder-page.php:458
 #, php-format
 msgid "“%s”"
 msgstr ""
 
 #. translators: %d: post ID.
-#: includes/reorder-page.php:441
+#: includes/reorder-page.php:466
 #, php-format
 msgid "ID: %d"
 msgstr ""

@@ -30,56 +30,56 @@ msgid "Tommaso Costantini"
 msgstr "Tommaso Costantini"
 
 #. translators: %s: post type plural name, e.g. "Posts".
-#: includes/reorder-page.php:66
+#: includes/reorder-page.php:81
 #, php-format
 msgid "Reorder %s"
 msgstr "Ordina %s"
 
-#: includes/reorder-page.php:265
+#: includes/reorder-page.php:280
 msgid "Reorder"
 msgstr "Ordina"
 
-#: includes/reorder-page.php:298
+#: includes/reorder-page.php:313
 #: includes/settings.php:165
 msgid "Sorry, you are not allowed to access this page."
 msgstr "Non hai i permessi per accedere a questa pagina."
 
-#: includes/reorder-page.php:350
+#: includes/reorder-page.php:365
 msgid "Drag the items, or move them with the arrow buttons, into the order you want, then save it."
 msgstr "Trascina gli elementi, o spostali con i pulsanti freccia, nell'ordine che preferisci, poi salva l'ordine."
 
-#: includes/reorder-page.php:354
+#: includes/reorder-page.php:374
 msgid "Save order"
 msgstr "Salva ordine"
 
-#: includes/reorder-page.php:406
+#: includes/reorder-page.php:431
 msgid "(no title)"
 msgstr "(senza titolo)"
 
 #. translators: %d: post ID.
-#: includes/reorder-page.php:441
+#: includes/reorder-page.php:466
 #, php-format
 msgid "ID: %d"
 msgstr "ID: %d"
 
-#: includes/reorder-page.php:429
+#: includes/reorder-page.php:454
 msgid "Edit"
 msgstr "Modifica"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:433
+#: includes/reorder-page.php:458
 #, php-format
 msgid "“%s”"
 msgstr "“%s”"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:417
+#: includes/reorder-page.php:442
 #, php-format
 msgid "Move “%s” up"
 msgstr "Sposta “%s” in su"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:419
+#: includes/reorder-page.php:444
 #, php-format
 msgid "Move “%s” down"
 msgstr "Sposta “%s” in giù"
@@ -172,18 +172,18 @@ msgid "The order is being saved by someone else. Please try again in a moment."
 msgstr "L'ordine è in corso di salvataggio da parte di qualcun altro. Riprova fra un momento."
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:415
+#: includes/reorder-page.php:440
 #, php-format
 msgid "Move “%s” to the top"
 msgstr "Sposta “%s” in cima"
 
 #. translators: %s: post title.
-#: includes/reorder-page.php:421
+#: includes/reorder-page.php:446
 #, php-format
 msgid "Move “%s” to the bottom"
 msgstr "Sposta “%s” in fondo"
 
-#: includes/reorder-page.php:358
+#: includes/reorder-page.php:381
 msgid "Reset order"
 msgstr "Ripristina ordine"
 
@@ -194,3 +194,8 @@ msgstr "L'ordine è già per data di pubblicazione."
 #: assets/js/reorder.js:244
 msgid "Order reset to publication date. Save to confirm it."
 msgstr "Ordine ripristinato per data di pubblicazione. Salva per confermarlo."
+
+#: includes/reorder-page.php:371
+msgctxt "title of the box holding Save order and Reset order"
+msgid "Order"
+msgstr "Ordine"

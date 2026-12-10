@@ -41,6 +41,21 @@ const REORDER_STYLE_HANDLE = 'simple-content-order-reorder';
 const REORDER_SCRIPT_HANDLE = 'simple-content-order-reorder';
 
 /**
+ * Icons of the move buttons of each row, by direction: the path of a 256×256
+ * SVG drawn in the text colour.
+ *
+ * From Phosphor Icons v2, bold weight (MIT license, see readme.txt):
+ * arrow-line-up, caret-up, caret-down, arrow-line-down. Inline, so the page
+ * loads no icon font or remote asset.
+ */
+const MOVE_ICONS = array(
+	'top'    => 'M208.49,143.51a12,12,0,0,1-17,17L140,109V224a12,12,0,0,1-24,0V109L64.49,160.49a12,12,0,0,1-17-17l72-72a12,12,0,0,1,17,0ZM216,28H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z',
+	'up'     => 'M216.49,168.49a12,12,0,0,1-17,0L128,97,56.49,168.49a12,12,0,0,1-17-17l80-80a12,12,0,0,1,17,0l80,80A12,12,0,0,1,216.49,168.49Z',
+	'down'   => 'M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z',
+	'bottom' => 'M47.51,112.49a12,12,0,0,1,17-17L116,147V32a12,12,0,0,1,24,0V147l51.51-51.52a12,12,0,0,1,17,17l-72,72a12,12,0,0,1-17,0ZM216,204H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z',
+);
+
+/**
  * Returns the slug of the Pagina Ordina of a post type.
  *
  * @param string $post_type Post type slug.
@@ -349,32 +364,42 @@ function render_reorder_page( string $post_type ): void {
 		<?php else : ?>
 			<p class="description"><?php esc_html_e( 'Drag the items, or move them with the arrow buttons, into the order you want, then save it.', 'simple-content-order' ); ?></p>
 
-			<div class="simple-content-order-actions">
-				<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
-					<?php esc_html_e( 'Save order', 'simple-content-order' ); ?>
-				</button>
-				<?php // Starts disabled, as it does nothing without the script; the script enables it for good. ?>
-				<button type="button" id="simple-content-order-reset" class="button" disabled>
-					<?php esc_html_e( 'Reset order', 'simple-content-order' ); ?>
-				</button>
-				<span class="spinner"></span>
-				<div id="simple-content-order-notice" class="simple-content-order-notice notice inline" hidden><p></p></div>
-			</div>
+			<div class="simple-content-order-layout">
+				<?php // The sidebar on wide screens; below 850px, with the notice, a bar above the list. ?>
+				<div class="simple-content-order-toolbar">
+					<div class="simple-content-order-sidebar postbox">
+						<h2 class="simple-content-order-sidebar-title"><?php echo esc_html_x( 'Order', 'title of the box holding Save order and Reset order', 'simple-content-order' ); ?></h2>
+						<div class="simple-content-order-save-action">
+							<button type="button" id="simple-content-order-save" class="button button-primary" disabled>
+								<?php esc_html_e( 'Save order', 'simple-content-order' ); ?>
+							</button>
+							<span class="spinner"></span>
+						</div>
+						<div class="simple-content-order-reset-action">
+							<?php // Starts disabled, as it does nothing without the script; the script enables it for good. ?>
+							<button type="button" id="simple-content-order-reset" class="button-link" disabled>
+								<?php esc_html_e( 'Reset order', 'simple-content-order' ); ?>
+							</button>
+						</div>
+					</div>
+					<div id="simple-content-order-notice" class="simple-content-order-notice notice inline" hidden><p></p></div>
+				</div>
 
-			<ol
-				id="simple-content-order-list"
-				class="simple-content-order-list"
-				data-post-type="<?php echo esc_attr( $post_type ); ?>"
-				data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
-				data-state="<?php echo esc_attr( $list['state'] ); ?>"
-				aria-labelledby="simple-content-order-title"
-			>
-				<?php
-				foreach ( $posts as $post ) {
-					render_reorder_item( $post );
-				}
-				?>
-			</ol>
+				<ol
+					id="simple-content-order-list"
+					class="simple-content-order-list"
+					data-post-type="<?php echo esc_attr( $post_type ); ?>"
+					data-nonce="<?php echo esc_attr( wp_create_nonce( get_save_order_nonce_action( $post_type ) ) ); ?>"
+					data-state="<?php echo esc_attr( $list['state'] ); ?>"
+					aria-labelledby="simple-content-order-title"
+				>
+					<?php
+					foreach ( $posts as $post ) {
+						render_reorder_item( $post );
+					}
+					?>
+				</ol>
+			</div>
 		<?php endif; ?>
 	</div>
 	<?php
@@ -391,7 +416,7 @@ function render_reorder_page( string $post_type ): void {
  * It takes two lines: the title with its Edit link, the ID and the status
  * first, then the move buttons. Those, named after the post, move it from the
  * keyboard too: to the top, one place up, one place down, to the bottom. They
- * show only an icon, their name as a tooltip.
+ * show only an icon (see MOVE_ICONS), their name as a tooltip.
  *
  * The buttons start disabled, since they do nothing without the script; the
  * script enables them, all but "Move to the top" and "Move up" on the first
@@ -412,13 +437,13 @@ function render_reorder_item( \WP_Post $post ): void {
 
 	$moves = array(
 		/* translators: %s: post title. */
-		'top'    => array( __( 'Move “%s” to the top', 'simple-content-order' ), 'dashicons-controls-skipforward' ),
+		'top'    => __( 'Move “%s” to the top', 'simple-content-order' ),
 		/* translators: %s: post title. */
-		'up'     => array( __( 'Move “%s” up', 'simple-content-order' ), 'dashicons-arrow-up-alt2' ),
+		'up'     => __( 'Move “%s” up', 'simple-content-order' ),
 		/* translators: %s: post title. */
-		'down'   => array( __( 'Move “%s” down', 'simple-content-order' ), 'dashicons-arrow-down-alt2' ),
+		'down'   => __( 'Move “%s” down', 'simple-content-order' ),
 		/* translators: %s: post title. */
-		'bottom' => array( __( 'Move “%s” to the bottom', 'simple-content-order' ), 'dashicons-controls-skipforward' ),
+		'bottom' => __( 'Move “%s” to the bottom', 'simple-content-order' ),
 	);
 	?>
 	<li class="simple-content-order-item" id="simple-content-order-item-<?php echo esc_attr( (string) $post->ID ); ?>" data-date="<?php echo esc_attr( $post->post_date ); ?>" data-id="<?php echo esc_attr( (string) $post->ID ); ?>">
@@ -445,11 +470,11 @@ function render_reorder_item( \WP_Post $post ): void {
 		</div>
 		<div class="simple-content-order-item-move">
 			<?php
-			foreach ( $moves as $direction => list( $format, $icon ) ) :
+			foreach ( $moves as $direction => $format ) :
 				$name = sprintf( $format, $title );
 				?>
-				<button type="button" class="button simple-content-order-move-<?php echo esc_attr( $direction ); ?>" title="<?php echo esc_attr( $name ); ?>" disabled>
-					<span class="dashicons <?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span>
+				<button type="button" class="simple-content-order-move simple-content-order-move-<?php echo esc_attr( $direction ); ?>" title="<?php echo esc_attr( $name ); ?>" disabled>
+					<svg class="simple-content-order-move-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path d="<?php echo esc_attr( MOVE_ICONS[ $direction ] ); ?>"/></svg>
 					<span class="screen-reader-text"><?php echo esc_html( $name ); ?></span>
 				</button>
 			<?php endforeach; ?>

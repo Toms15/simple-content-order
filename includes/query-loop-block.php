@@ -5,10 +5,10 @@
  * The toggle sets the block's `orderBy` to `manual` (see MANUAL_ORDERBY), which
  * the front end passes to WP_Query and the editor preview to the REST API.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Handle of the Query Loop block editor script.
  */
-const QUERY_LOOP_SCRIPT_HANDLE = 'simple-content-order-query-loop';
+const QUERY_LOOP_SCRIPT_HANDLE = 'sortline-query-loop';
 
 /**
  * Loads the Query Loop toggle in the block editor, with the post types ordinabili it is shown for.
@@ -41,7 +41,7 @@ function enqueue_query_loop_script(): void {
 	);
 	wp_add_inline_script(
 		QUERY_LOOP_SCRIPT_HANDLE,
-		'window.simpleContentOrderQueryLoop = ' . wp_json_encode(
+		'window.sortlineQueryLoop = ' . wp_json_encode(
 			array(
 				'orderby'   => MANUAL_ORDERBY,
 				'postTypes' => $post_types,
@@ -49,6 +49,6 @@ function enqueue_query_loop_script(): void {
 		) . ';',
 		'before'
 	);
-	wp_set_script_translations( QUERY_LOOP_SCRIPT_HANDLE, 'simple-content-order', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
+	wp_set_script_translations( QUERY_LOOP_SCRIPT_HANDLE, 'sortline', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
 }
 add_action( 'enqueue_block_editor_assets', __NAMESPACE__ . '\enqueue_query_loop_script' );

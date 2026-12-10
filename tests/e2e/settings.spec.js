@@ -3,10 +3,10 @@ const { test, expect } = require( '@playwright/test' );
 const { wpCli } = require( './utils/wp-cli' );
 const { readOption, restoreOption } = require( './utils/options' );
 
-const SETTINGS_URL = '/wp-admin/tools.php?page=simple-content-order';
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
-const CHECKBOXES = `#simple-content-order-post-types input[type="checkbox"][name="${ OPTION }[]"]`;
+const SETTINGS_URL = '/wp-admin/tools.php?page=sortline';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
+const CHECKBOXES = `#sortline-post-types input[type="checkbox"][name="${ OPTION }[]"]`;
 
 /**
  * Reads the saved post types ordinabili straight from the database.
@@ -44,10 +44,10 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		await page.goto( '/wp-admin/' );
 		await page.locator( '#menu-tools > a' ).hover();
 		const item = page.locator( '#menu-tools .wp-submenu a', { hasText: 'Content Order' } );
-		await expect( item ).toHaveAttribute( 'href', 'tools.php?page=simple-content-order' );
+		await expect( item ).toHaveAttribute( 'href', 'tools.php?page=sortline' );
 
 		await item.click();
-		await expect( page ).toHaveURL( /tools\.php\?page=simple-content-order$/ );
+		await expect( page ).toHaveURL( /tools\.php\?page=sortline$/ );
 		await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Content Order Settings' );
 		await expect( page ).toHaveTitle( /^Content Order Settings/ );
 	} );
@@ -60,11 +60,11 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		);
 		expect( values ).toEqual( [ 'post', 'sco_book', 'sco_issue', 'sco_note' ] );
 
-		const posts = page.locator( '#simple-content-order-post-types label', { has: page.locator( 'input[value="post"]' ) } );
+		const posts = page.locator( '#sortline-post-types label', { has: page.locator( 'input[value="post"]' ) } );
 		await expect( posts ).toHaveText( /^\s*Posts\s+post\s*$/ );
 		await expect( posts.locator( 'code' ) ).toHaveText( 'post' );
 
-		const books = page.locator( '#simple-content-order-post-types label', { has: page.locator( 'input[value="sco_book"]' ) } );
+		const books = page.locator( '#sortline-post-types label', { has: page.locator( 'input[value="sco_book"]' ) } );
 		await expect( books ).toHaveText( /^\s*Books\s+sco_book\s*$/ );
 		await expect( books.locator( 'code' ) ).toHaveText( 'sco_book' );
 	} );
@@ -72,7 +72,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 	test( 'does not list Pages, hierarchical or internal post types', async ( { page } ) => {
 		await page.goto( SETTINGS_URL );
 
-		const fieldset = page.locator( '#simple-content-order-post-types' );
+		const fieldset = page.locator( '#sortline-post-types' );
 		for ( const slug of [ 'page', 'sco_chapter', 'sco_hidden', 'attachment', 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_font_family', 'wp_font_face' ] ) {
 			await expect( fieldset.locator( `input[value="${ slug }"]` ), slug ).toHaveCount( 0 );
 		}
@@ -111,7 +111,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 		await page.goto( SETTINGS_URL );
 
 		// Tamper with the form: submit slugs that are not on the list.
-		await page.locator( '#simple-content-order-post-types' ).evaluate( ( fieldset, name ) => {
+		await page.locator( '#sortline-post-types' ).evaluate( ( fieldset, name ) => {
 			for ( const slug of [ 'page', 'sco_chapter', 'sco_hidden', 'attachment', 'wp_block', 'not_registered' ] ) {
 				const input = document.createElement( 'input' );
 				input.type = 'hidden';
@@ -130,7 +130,7 @@ test.describe( 'Impostazioni di ordinamento', () => {
 	test( 'rejects a save without a valid nonce', async ( { page } ) => {
 		await page.goto( SETTINGS_URL );
 		const form = page.locator( 'form[action="options.php"]' );
-		await expect( form.locator( 'input[name="option_page"]' ) ).toHaveValue( 'simple-content-order' );
+		await expect( form.locator( 'input[name="option_page"]' ) ).toHaveValue( 'sortline' );
 
 		await form.locator( 'input[name="_wpnonce"]' ).evaluate( ( input ) => {
 			/** @type {HTMLInputElement} */ ( input ).value = 'invalid';
@@ -181,12 +181,12 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 	} );
 
 	test( 'denies access to an editor', async ( { page } ) => {
-		await expect( page.locator( '#adminmenu a[href="tools.php?page=simple-content-order"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#adminmenu a[href="tools.php?page=sortline"]' ) ).toHaveCount( 0 );
 
 		const response = await page.goto( SETTINGS_URL );
 		expect( response?.status() ).toBe( 403 );
 		await expect( page.locator( 'body' ) ).toContainText( 'Sorry, you are not allowed to access this page.' );
-		await expect( page.locator( '#simple-content-order-post-types' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#sortline-post-types' ) ).toHaveCount( 0 );
 	} );
 
 	test( 'does not let an editor save the option', async ( { page } ) => {
@@ -194,7 +194,7 @@ test.describe( 'Impostazioni di ordinamento for other roles', () => {
 
 		const response = await page.request.post( '/wp-admin/options.php', {
 			form: {
-				option_page: 'simple-content-order',
+				option_page: 'sortline',
 				action: 'update',
 				_wpnonce: 'x',
 				[ `${ OPTION }[]` ]: 'post',

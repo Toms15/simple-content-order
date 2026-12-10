@@ -4,12 +4,12 @@ const { wpCli } = require( './utils/wp-cli' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
-const PAUSES_OPTION = 'simple_content_order_paused_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
+const PAUSES_OPTION = 'sortline_paused_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
 
 /**
  * Makes the given post types ordinabili without initializing their ordine manuale,
@@ -96,19 +96,19 @@ test.describe( 'Pagina Ordina', () => {
 
 		const posts = await submenuOf( page, 'edit.php' );
 		const allPosts = posts.findIndex( ( item ) => item.href === 'edit.php' );
-		expect( posts[ allPosts + 1 ] ).toEqual( { text: 'Reorder', href: 'edit.php?page=simple-content-order-reorder-post' } );
+		expect( posts[ allPosts + 1 ] ).toEqual( { text: 'Reorder', href: 'edit.php?page=sortline-reorder-post' } );
 
 		const books = await submenuOf( page, 'edit.php?post_type=sco_book' );
 		const allBooks = books.findIndex( ( item ) => item.href === 'edit.php?post_type=sco_book' );
 		expect( books[ allBooks + 1 ] ).toEqual( {
 			text: 'Reorder',
-			href: 'edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book',
+			href: 'edit.php?post_type=sco_book&page=sortline-reorder-sco_book',
 		} );
 		expect( books.filter( ( item ) => item.text === 'Reorder' ) ).toHaveLength( 1 );
 
 		await page.locator( '#menu-posts-sco_book > a' ).hover();
 		await page.locator( '#menu-posts-sco_book .wp-submenu a', { hasText: 'Reorder' } ).click();
-		await expect( page ).toHaveURL( /edit\.php\?post_type=sco_book&page=simple-content-order-reorder-sco_book$/ );
+		await expect( page ).toHaveURL( /edit\.php\?post_type=sco_book&page=sortline-reorder-sco_book$/ );
 		await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Reorder Books' );
 		await expect( page.locator( '#menu-posts-sco_book' ) ).toHaveClass( /wp-has-current-submenu/ );
 		await expect( page.locator( '#menu-posts-sco_book .wp-submenu li.current a' ) ).toHaveText( 'Reorder' );
@@ -119,28 +119,28 @@ test.describe( 'Pagina Ordina', () => {
 
 		const items = await submenuOf( page, 'edit.php?post_type=sco_issue' );
 		expect( items.map( ( item ) => item.text ) ).toEqual( [ 'Issues', 'Reorder', 'Fixture settings' ] );
-		expect( items[ 1 ].href ).toBe( 'admin.php?page=simple-content-order-reorder-sco_issue' );
+		expect( items[ 1 ].href ).toBe( 'admin.php?page=sortline-reorder-sco_issue' );
 
-		await page.goto( '/wp-admin/admin.php?page=simple-content-order-reorder-sco_issue' );
+		await page.goto( '/wp-admin/admin.php?page=sortline-reorder-sco_issue' );
 		await expect( page.locator( '.wrap h1' ) ).toHaveText( 'Reorder Issues' );
 		await expect( page.locator( '#toplevel_page_sco-fixture-plugin' ) ).toHaveClass( /wp-has-current-submenu/ );
 		await expect( page.locator( '#toplevel_page_sco-fixture-plugin .wp-submenu li.current a' ) ).toHaveText( 'Reorder' );
 	} );
 
 	test( 'loads its stylesheet and script only on the Pagina Ordina', async ( { page } ) => {
-		const STYLESHEET = 'link#simple-content-order-reorder-css';
-		const SCRIPT = 'script#simple-content-order-reorder-js';
+		const STYLESHEET = 'link#sortline-reorder-css';
+		const SCRIPT = 'script#sortline-reorder-js';
 
 		await page.goto( BOOKS_URL );
 		await expect( page.locator( STYLESHEET ) ).toHaveCount( 1 );
-		await expect( page.locator( STYLESHEET ) ).toHaveAttribute( 'href', /\/simple-content-order\/assets\/css\/reorder\.css\?ver=\d+\.\d+\.\d+$/ );
+		await expect( page.locator( STYLESHEET ) ).toHaveAttribute( 'href', /\/sortline\/assets\/css\/reorder\.css\?ver=\d+\.\d+\.\d+$/ );
 		await expect( page.locator( SCRIPT ) ).toHaveCount( 1 );
-		await expect( page.locator( SCRIPT ) ).toHaveAttribute( 'src', /\/simple-content-order\/assets\/js\/reorder\.js\?ver=\d+\.\d+\.\d+$/ );
+		await expect( page.locator( SCRIPT ) ).toHaveAttribute( 'src', /\/sortline\/assets\/js\/reorder\.js\?ver=\d+\.\d+\.\d+$/ );
 		// Its dependencies come from WordPress itself.
 		await expect( page.locator( 'script#jquery-ui-sortable-js' ) ).toHaveAttribute( 'src', /\/wp-includes\/js\/jquery\/ui\/sortable(\.min)?\.js/ );
 		await expect( page.locator( 'script[src]:not([src*="/wp-includes/"]):not([src*="/wp-admin/"])' ) ).toHaveCount( 1 );
 
-		for ( const url of [ '/wp-admin/', '/wp-admin/edit.php', '/wp-admin/edit.php?post_type=sco_book', '/wp-admin/tools.php?page=simple-content-order' ] ) {
+		for ( const url of [ '/wp-admin/', '/wp-admin/edit.php', '/wp-admin/edit.php?post_type=sco_book', '/wp-admin/tools.php?page=sortline' ] ) {
 			await page.goto( url );
 			await expect( page.locator( STYLESHEET ), url ).toHaveCount( 0 );
 			await expect( page.locator( SCRIPT ), url ).toHaveCount( 0 );
@@ -151,15 +151,15 @@ test.describe( 'Pagina Ordina', () => {
 		setSortable( [ 'post', 'sco_note' ] );
 		await page.goto( '/wp-admin/' );
 
-		await expect( page.locator( '#adminmenu a[href*="simple-content-order-reorder-sco_note"]' ) ).toHaveCount( 0 );
-		await expect( page.locator( '#adminmenu a[href*="simple-content-order-reorder-sco_book"]' ) ).toHaveCount( 0 );
-		await expect( page.locator( '#adminmenu a[href*="simple-content-order-reorder-sco_issue"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#adminmenu a[href*="sortline-reorder-sco_note"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#adminmenu a[href*="sortline-reorder-sco_book"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#adminmenu a[href*="sortline-reorder-sco_issue"]' ) ).toHaveCount( 0 );
 		await expect( page.locator( '#adminmenu a', { hasText: /^Reorder$/ } ) ).toHaveCount( 1 );
 
 		// Nor a page behind the URL: WordPress refuses it, with 403 before 7.2 and 404 since.
 		const response = await page.goto( BOOKS_URL );
 		expect( [ 403, 404 ] ).toContain( response?.status() );
-		await expect( page.locator( '#simple-content-order-list' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#sortline-list' ) ).toHaveCount( 0 );
 	} );
 
 	test.describe( 'list', () => {
@@ -189,12 +189,12 @@ test.describe( 'Pagina Ordina', () => {
 		} ) => {
 			await page.goto( BOOKS_URL );
 
-			const list = page.locator( 'ol#simple-content-order-list' );
+			const list = page.locator( 'ol#sortline-list' );
 			// The list is named by the page heading.
-			await expect( page.getByRole( 'list', { name: 'Reorder Books' } ) ).toHaveAttribute( 'id', 'simple-content-order-list' );
-			await expect( list ).toHaveAttribute( 'aria-labelledby', 'simple-content-order-title' );
-			await expect( page.locator( 'h1#simple-content-order-title' ) ).toHaveText( 'Reorder Books' );
-			const ids = ( await list.locator( '> li.simple-content-order-item' ).evaluateAll( ( items ) =>
+			await expect( page.getByRole( 'list', { name: 'Reorder Books' } ) ).toHaveAttribute( 'id', 'sortline-list' );
+			await expect( list ).toHaveAttribute( 'aria-labelledby', 'sortline-title' );
+			await expect( page.locator( 'h1#sortline-title' ) ).toHaveText( 'Reorder Books' );
+			const ids = ( await list.locator( '> li.sortline-item' ).evaluateAll( ( items ) =>
 				items.map( ( item ) => Number( item.getAttribute( 'data-id' ) ) )
 			) ).filter( ( id ) => Object.values( books ).includes( id ) );
 			expect( ids ).toEqual( [ books.published, books.draft, books.untitled, books.pending, books.private, books.future ] );
@@ -209,9 +209,9 @@ test.describe( 'Pagina Ordina', () => {
 			];
 			for ( const [ id, title, status ] of expected ) {
 				const row = list.locator( `> li[data-id="${ id }"]` );
-				await expect( row.locator( '.simple-content-order-item-title' ) ).toHaveText( String( title ) );
-				await expect( row.locator( '.simple-content-order-status' ) ).toHaveText( String( status ) );
-				await expect( row.locator( '.simple-content-order-item-id' ) ).toHaveText( `ID: ${ id }` );
+				await expect( row.locator( '.sortline-item-title' ) ).toHaveText( String( title ) );
+				await expect( row.locator( '.sortline-status' ) ).toHaveText( String( status ) );
+				await expect( row.locator( '.sortline-item-id' ) ).toHaveText( `ID: ${ id }` );
 
 				const edit = row.getByRole( 'link', { name: `Edit “${ title }”` } );
 				await expect( edit ).toHaveAttribute( 'href', new RegExp( `/wp-admin/post\\.php\\?post=${ id }&action=edit$` ) );
@@ -222,7 +222,7 @@ test.describe( 'Pagina Ordina', () => {
 			await expect( page.locator( '.wrap form' ) ).toHaveCount( 0 );
 
 			// The Edit link opens the post.
-			await list.locator( `> li[data-id="${ books.draft }"] a.simple-content-order-item-edit` ).click();
+			await list.locator( `> li[data-id="${ books.draft }"] a.sortline-item-edit` ).click();
 			await expect( page ).toHaveURL( new RegExp( `post\\.php\\?post=${ books.draft }&action=edit` ) );
 		} );
 	} );
@@ -255,7 +255,7 @@ test.describe( 'Pagina Ordina', () => {
 			const loaded = Date.now() - start;
 			expect( response?.status() ).toBe( 200 );
 
-			const rows = page.locator( '#simple-content-order-list > li.simple-content-order-item' );
+			const rows = page.locator( '#sortline-list > li.sortline-item' );
 			const listed = await rows.evaluateAll( ( items ) => items.map( ( item ) => Number( item.getAttribute( 'data-id' ) ) ) );
 			// All of them, after the site's other Books, in the ordine manuale.
 			expect( listed.slice( -COUNT ) ).toEqual( ids );
@@ -263,7 +263,7 @@ test.describe( 'Pagina Ordina', () => {
 			const timing = await page.evaluate( () => {
 				const nav = /** @type {PerformanceNavigationTiming} */ ( performance.getEntriesByType( 'navigation' )[ 0 ] );
 				// Time a full style and layout pass over the list, then a scroll to its end.
-				const list = /** @type {HTMLElement} */ ( document.getElementById( 'simple-content-order-list' ) );
+				const list = /** @type {HTMLElement} */ ( document.getElementById( 'sortline-list' ) );
 				const t0 = performance.now();
 				list.style.maxWidth = '720px';
 				void list.offsetHeight;
@@ -293,7 +293,7 @@ test.describe( 'Pagina Ordina', () => {
 			// Compact rows: the second line holds small buttons, so 1000 rows stay a list one can scroll through.
 			const sizes = await rows.last().evaluate( ( row ) => ( {
 				row: row.getBoundingClientRect().height,
-				buttons: Array.from( row.querySelectorAll( '.simple-content-order-item-move button' ), ( button ) => {
+				buttons: Array.from( row.querySelectorAll( '.sortline-item-move button' ), ( button ) => {
 					const box = button.getBoundingClientRect();
 					return [ box.width, box.height ];
 				} ),
@@ -316,15 +316,15 @@ test.describe( 'Pagina Ordina', () => {
 				test.setTimeout( 120_000 );
 				await page.setViewportSize( { width: loaded, height: 800 } );
 				await page.goto( BOOKS_URL );
-				const list = page.locator( '#simple-content-order-list' );
+				const list = page.locator( '#sortline-list' );
 				// The script lets every row be laid out once before the ones out of view are skipped.
-				await expect( list ).toHaveClass( /simple-content-order-list-measured/ );
-				const longRow = page.locator( `#simple-content-order-item-${ ids[ LONG ] }` );
+				await expect( list ).toHaveClass( /sortline-list-measured/ );
+				const longRow = page.locator( `#sortline-item-${ ids[ LONG ] }` );
 				if ( width !== loaded ) {
 					// Shown once at the first width, so the browser remembers its size then, and out of view again.
 					const nextFrames = () => page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
 					await longRow.scrollIntoViewIfNeeded();
-					await page.locator( `#simple-content-order-item-${ ids[ LONG + 1 ] }` ).scrollIntoViewIfNeeded();
+					await page.locator( `#sortline-item-${ ids[ LONG + 1 ] }` ).scrollIntoViewIfNeeded();
 					await nextFrames();
 					await page.evaluate( () => window.scrollTo( 0, 0 ) );
 					await nextFrames();
@@ -333,12 +333,12 @@ test.describe( 'Pagina Ordina', () => {
 					if ( whileDragging ) {
 						// The list gets narrower while the first row is held (as when the admin menu is folded):
 						// the rows are measured again once it is dropped.
-						const title = page.locator( '#simple-content-order-list > li .simple-content-order-item-title' ).first();
+						const title = page.locator( '#sortline-list > li .sortline-item-title' ).first();
 						const box = /** @type {{ x: number, y: number, height: number }} */ ( await title.boundingBox() );
 						await page.mouse.move( box.x + 5, box.y + box.height / 2 );
 						await page.mouse.down();
 						await page.mouse.move( box.x + 5, box.y + box.height / 2 + 8, { steps: 2 } );
-						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 1 );
+						await expect( page.locator( '#sortline-list > .ui-sortable-helper' ) ).toHaveCount( 1 );
 						await list.evaluate( ( element, max ) => ( /** @type {HTMLElement} */ ( element ).style.maxWidth = `${ max }px` ), width - 200 );
 						await page.mouse.move( box.x + 5, box.y + box.height / 2, { steps: 2 } );
 						// Past the wait after which a resizing is taken as over, the row still held.
@@ -354,7 +354,7 @@ test.describe( 'Pagina Ordina', () => {
 						);
 						await page.mouse.up();
 						expect( await page.evaluate( () => /** @type {any} */ ( window ).scoDroppedHeight ) ).toBeGreaterThan( height );
-						await expect( page.locator( '#simple-content-order-list > .ui-sortable-helper' ) ).toHaveCount( 0 );
+						await expect( page.locator( '#sortline-list > .ui-sortable-helper' ) ).toHaveCount( 0 );
 					} else {
 						await page.setViewportSize( { width, height: 800 } );
 					}
@@ -367,7 +367,7 @@ test.describe( 'Pagina Ordina', () => {
 				 * @param {number} id Post ID.
 				 */
 				const place = ( id ) =>
-					page.locator( `#simple-content-order-item-${ id }` ).evaluate( ( row ) => {
+					page.locator( `#sortline-item-${ id }` ).evaluate( ( row ) => {
 						const listTop = /** @type {HTMLElement} */ ( row.parentElement ).getBoundingClientRect().top;
 						const box = row.getBoundingClientRect();
 						return { top: box.top - listTop, height: box.height };
@@ -380,11 +380,11 @@ test.describe( 'Pagina Ordina', () => {
 				const before = { long: await place( long ), after: await place( after ), last: await place( last ) };
 
 				// In view, laid out for real.
-				await page.locator( `#simple-content-order-item-${ long }` ).scrollIntoViewIfNeeded();
+				await page.locator( `#sortline-item-${ long }` ).scrollIntoViewIfNeeded();
 				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
 				const shown = await place( long );
 				const shownAfter = await place( after );
-				await page.locator( `#simple-content-order-item-${ last }` ).scrollIntoViewIfNeeded();
+				await page.locator( `#sortline-item-${ last }` ).scrollIntoViewIfNeeded();
 				await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
 				const shownLast = await place( last );
 
@@ -448,7 +448,7 @@ test.describe( 'Pagina Ordina for other roles', () => {
 	test( 'an editor, who can edit others\' posts, gets the entry and the page', async ( { page } ) => {
 		await logIn( page, ...USERS.editor );
 
-		await expect( page.locator( '#adminmenu a[href="edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book"]' ) ).toHaveCount( 1 );
+		await expect( page.locator( '#adminmenu a[href="edit.php?post_type=sco_book&page=sortline-reorder-sco_book"]' ) ).toHaveCount( 1 );
 
 		const response = await page.goto( BOOKS_URL );
 		expect( response?.status() ).toBe( 200 );
@@ -458,13 +458,13 @@ test.describe( 'Pagina Ordina for other roles', () => {
 	test( 'an author, who cannot edit others\' posts, gets neither', async ( { page } ) => {
 		await logIn( page, ...USERS.author );
 
-		await expect( page.locator( '#adminmenu a[href*="page=simple-content-order-reorder-"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '#adminmenu a[href*="page=sortline-reorder-"]' ) ).toHaveCount( 0 );
 
-		for ( const url of [ BOOKS_URL, '/wp-admin/edit.php?page=simple-content-order-reorder-post' ] ) {
+		for ( const url of [ BOOKS_URL, '/wp-admin/edit.php?page=sortline-reorder-post' ] ) {
 			const response = await page.goto( url );
 			expect( response?.status(), url ).toBe( 403 );
 			await expect( page.locator( 'body' ) ).toContainText( 'Sorry, you are not allowed to access this page.' );
-			await expect( page.locator( '#simple-content-order-list' ) ).toHaveCount( 0 );
+			await expect( page.locator( '#sortline-list' ) ).toHaveCount( 0 );
 		}
 	} );
 } );

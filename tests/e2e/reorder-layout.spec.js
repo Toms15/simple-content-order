@@ -4,12 +4,12 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { wpCli } = require( './utils/wp-cli' );
 const { deletePosts } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
+const ROWS = '#sortline-list > li.sortline-item';
 // Enough rows for the list to scroll well past the first screen.
 const COUNT = 40;
 
@@ -44,7 +44,7 @@ async function scrollDown( page ) {
  */
 function showNotice( page ) {
 	return page.evaluate( () => {
-		const notice = /** @type {HTMLElement} */ ( document.getElementById( 'simple-content-order-notice' ) );
+		const notice = /** @type {HTMLElement} */ ( document.getElementById( 'sortline-notice' ) );
 		notice.classList.add( 'notice-success' );
 		/** @type {HTMLElement} */ ( notice.firstElementChild ).textContent = 'Order saved.';
 		notice.hidden = false;
@@ -83,7 +83,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 	test.describe( 'the rows', () => {
 		test( 'are separate white cards with a 1px border, 2px apart on the grey of the page', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
-			const list = page.locator( '#simple-content-order-list' );
+			const list = page.locator( '#sortline-list' );
 
 			// No box around the whole list any more.
 			const listStyle = await list.evaluate( ( element ) => {
@@ -127,12 +127,12 @@ test.describe( 'Pagina Ordina: layout', () => {
 			await page.goto( BOOKS_URL );
 			const row = page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"]` );
 			const rowBox = await box( row );
-			const title = await box( row.locator( '.simple-content-order-item-title' ) );
-			const edit = await box( row.locator( '.simple-content-order-item-edit' ) );
-			const id = await box( row.locator( '.simple-content-order-item-id' ) );
-			const status = await box( row.locator( '.simple-content-order-status' ) );
-			const move = await box( row.locator( '.simple-content-order-item-move' ) );
-			const buttons = await row.locator( '.simple-content-order-item-move button' ).evaluateAll( ( items ) =>
+			const title = await box( row.locator( '.sortline-item-title' ) );
+			const edit = await box( row.locator( '.sortline-item-edit' ) );
+			const id = await box( row.locator( '.sortline-item-id' ) );
+			const status = await box( row.locator( '.sortline-status' ) );
+			const move = await box( row.locator( '.sortline-item-move' ) );
+			const buttons = await row.locator( '.sortline-item-move button' ).evaluateAll( ( items ) =>
 				items.map( ( item ) => item.getBoundingClientRect().toJSON() )
 			);
 
@@ -156,17 +156,17 @@ test.describe( 'Pagina Ordina: layout', () => {
 
 		test( 'are dragged and dropped with the gaps: the placeholder takes the row\'s place, 2px from its neighbours', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
-			const list = page.locator( '#simple-content-order-list' );
-			await expect( list ).toHaveClass( /simple-content-order-list-measured/ );
+			const list = page.locator( '#sortline-list' );
+			await expect( list ).toHaveClass( /sortline-list-measured/ );
 
 			const second = page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"]` );
 			const height = ( await box( second ) ).height;
-			const title = /** @type {{ x: number, y: number, height: number }} */ ( await second.locator( '.simple-content-order-item-title' ).boundingBox() );
+			const title = /** @type {{ x: number, y: number, height: number }} */ ( await second.locator( '.sortline-item-title' ).boundingBox() );
 			await page.mouse.move( title.x + 5, title.y + title.height / 2 );
 			await page.mouse.down();
 			await page.mouse.move( title.x + 5, title.y + title.height / 2 + 8, { steps: 2 } );
 
-			const placeholder = page.locator( '#simple-content-order-list > .simple-content-order-placeholder' );
+			const placeholder = page.locator( '#sortline-list > .sortline-placeholder' );
 			await expect( placeholder ).toHaveCount( 1 );
 			const spaces = await placeholder.evaluate( ( element ) => {
 				const own = element.getBoundingClientRect();
@@ -213,7 +213,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 			} );
 			await page.goto( BOOKS_URL );
 
-			const icons = await page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"] .simple-content-order-item-move button` ).evaluateAll( ( buttons ) =>
+			const icons = await page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"] .sortline-item-move button` ).evaluateAll( ( buttons ) =>
 				buttons.map( ( button ) => {
 					const svg = /** @type {SVGSVGElement} */ ( button.querySelector( 'svg' ) );
 					const style = window.getComputedStyle( svg );
@@ -243,8 +243,8 @@ test.describe( 'Pagina Ordina: layout', () => {
 		test( 'are frameless, with a light frame on hover, a clear focus ring from the keyboard, and faded when disabled', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
 			const row = page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"]` );
-			const down = row.locator( '.simple-content-order-move-down' );
-			const up = row.locator( '.simple-content-order-move-up' );
+			const down = row.locator( '.sortline-move-down' );
+			const up = row.locator( '.sortline-move-up' );
 			await expect( down ).toBeEnabled();
 
 			/**
@@ -274,9 +274,9 @@ test.describe( 'Pagina Ordina: layout', () => {
 			await page.mouse.move( 0, 0 );
 			await expect( down ).toBeFocused();
 			expect( ( await look( down ) ).shadow ).toBe( 'none' );
-			await page.locator( `${ ROWS }[data-id="${ books[ 3 ] }"] .simple-content-order-move-down` ).focus();
+			await page.locator( `${ ROWS }[data-id="${ books[ 3 ] }"] .sortline-move-down` ).focus();
 			await page.keyboard.press( 'Shift+Tab' );
-			const focused = page.locator( `${ ROWS }[data-id="${ books[ 3 ] }"] .simple-content-order-move-up` );
+			const focused = page.locator( `${ ROWS }[data-id="${ books[ 3 ] }"] .sortline-move-up` );
 			await expect( focused ).toBeFocused();
 			expect( await focused.evaluate( ( element ) => element.matches( ':focus-visible' ) ) ).toBe( true );
 			const ring = await look( focused );
@@ -285,8 +285,8 @@ test.describe( 'Pagina Ordina: layout', () => {
 
 			// Disabled: fainter than the enabled ones.
 			const first = page.locator( ROWS ).first();
-			const disabled = await look( first.locator( '.simple-content-order-move-up' ) );
-			await expect( first.locator( '.simple-content-order-move-up' ) ).toBeDisabled();
+			const disabled = await look( first.locator( '.sortline-move-up' ) );
+			await expect( first.locator( '.sortline-move-up' ) ).toBeDisabled();
 			expect( disabled.color ).not.toBe( rest.color );
 			expect( disabled.color ).toBe( 'rgb(195, 196, 199)' );
 			expect( await up.evaluate( ( element ) => window.getComputedStyle( element ).cursor ) ).toBe( 'pointer' );
@@ -295,7 +295,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 		test( 'are 32px with 20px icons below 782px, big enough to tap', async ( { page } ) => {
 			await page.setViewportSize( { width: 600, height: 800 } );
 			await page.goto( BOOKS_URL );
-			const sizes = await page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"] .simple-content-order-item-move button` ).evaluateAll( ( buttons ) =>
+			const sizes = await page.locator( `${ ROWS }[data-id="${ books[ 1 ] }"] .sortline-item-move button` ).evaluateAll( ( buttons ) =>
 				buttons.map( ( button ) => {
 					const own = button.getBoundingClientRect();
 					const icon = /** @type {Element} */ ( button.querySelector( 'svg' ) ).getBoundingClientRect();
@@ -310,8 +310,8 @@ test.describe( 'Pagina Ordina: layout', () => {
 		test( 'sits on the right, 280px wide, and stays in view while the list scrolls', async ( { page } ) => {
 			await page.setViewportSize( { width: 1280, height: 800 } );
 			await page.goto( BOOKS_URL );
-			const sidebar = page.locator( '.simple-content-order-sidebar' );
-			const list = page.locator( '#simple-content-order-list' );
+			const sidebar = page.locator( '.sortline-sidebar' );
+			const list = page.locator( '#sortline-list' );
 
 			const before = await box( sidebar );
 			const listBox = await box( list );
@@ -330,7 +330,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 
 		test( 'is a box titled "Order", with "Save order" and its spinner, then "Reset order" quieter and apart, text only', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
-			const sidebar = page.locator( '.simple-content-order-sidebar' );
+			const sidebar = page.locator( '.sortline-sidebar' );
 			await expect( sidebar ).toHaveClass( /\bpostbox\b/ );
 			await expect( sidebar.getByRole( 'heading', { name: 'Order', exact: true } ) ).toBeVisible();
 
@@ -354,7 +354,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 			const sections = await reset.evaluate( ( button ) => {
 				const section = /** @type {HTMLElement} */ ( button.parentElement );
 				return {
-					apart: ! section.contains( document.getElementById( 'simple-content-order-save' ) ),
+					apart: ! section.contains( document.getElementById( 'sortline-save' ) ),
 					border: window.getComputedStyle( section ).borderTopWidth,
 					background: window.getComputedStyle( button ).backgroundColor,
 					buttonBorder: window.getComputedStyle( button ).borderTopWidth,
@@ -388,8 +388,8 @@ test.describe( 'Pagina Ordina: layout', () => {
 		test( 'goes above the list below 850px, as a bar that stays in view', async ( { page } ) => {
 			await page.setViewportSize( { width: 800, height: 800 } );
 			await page.goto( BOOKS_URL );
-			const sidebar = page.locator( '.simple-content-order-sidebar' );
-			const list = page.locator( '#simple-content-order-list' );
+			const sidebar = page.locator( '.sortline-sidebar' );
+			const list = page.locator( '#sortline-list' );
 			const save = page.getByRole( 'button', { name: 'Save order', exact: true } );
 			const reset = page.getByRole( 'button', { name: 'Reset order', exact: true } );
 
@@ -413,14 +413,14 @@ test.describe( 'Pagina Ordina: layout', () => {
 
 		test( 'leaves the instructions right under the page title', async ( { page } ) => {
 			await page.goto( BOOKS_URL );
-			const next = await page.locator( '#simple-content-order-title' ).evaluate( ( title ) => {
+			const next = await page.locator( '#sortline-title' ).evaluate( ( title ) => {
 				const sibling = /** @type {HTMLElement} */ ( title.nextElementSibling );
 				return { tag: sibling.tagName, className: sibling.className };
 			} );
 			expect( next ).toEqual( { tag: 'P', className: 'description' } );
-			const title = await box( page.locator( '#simple-content-order-title' ) );
+			const title = await box( page.locator( '#sortline-title' ) );
 			const description = await box( page.locator( '.wrap > p.description' ) );
-			const sidebar = await box( page.locator( '.simple-content-order-sidebar' ) );
+			const sidebar = await box( page.locator( '.sortline-sidebar' ) );
 			expect( description.top ).toBeGreaterThanOrEqual( title.bottom );
 			expect( sidebar.top ).toBeGreaterThan( description.bottom );
 		} );
@@ -431,12 +431,12 @@ test.describe( 'Pagina Ordina: layout', () => {
 			test( `sits above the list, outside the sidebar, and stays in view while there is a message, ${ width }px wide`, async ( { page } ) => {
 				await page.setViewportSize( { width, height: 800 } );
 				await page.goto( BOOKS_URL );
-				const notice = page.locator( '#simple-content-order-notice' );
-				const list = page.locator( '#simple-content-order-list' );
+				const notice = page.locator( '#sortline-notice' );
+				const list = page.locator( '#sortline-list' );
 
 				// No message, no band.
 				await expect( notice ).toBeHidden();
-				await expect( page.locator( '.simple-content-order-sidebar #simple-content-order-notice' ) ).toHaveCount( 0 );
+				await expect( page.locator( '.sortline-sidebar #sortline-notice' ) ).toHaveCount( 0 );
 
 				await showNotice( page );
 				await expect( notice ).toBeVisible();
@@ -452,7 +452,7 @@ test.describe( 'Pagina Ordina: layout', () => {
 				const stuck = await box( notice );
 				expect( stuck.top ).toBeGreaterThanOrEqual( 32 );
 				// Not covered by the bar or the sidebar.
-				const covering = await page.evaluate( ( { x, y } ) => document.elementFromPoint( x, y )?.closest( '#simple-content-order-notice' ) !== null, {
+				const covering = await page.evaluate( ( { x, y } ) => document.elementFromPoint( x, y )?.closest( '#sortline-notice' ) !== null, {
 					x: stuck.left + stuck.width / 2,
 					y: stuck.top + stuck.height / 2,
 				} );

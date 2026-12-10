@@ -3,11 +3,11 @@ const { test, expect } = require( '@playwright/test' );
 const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
-const PAUSES_OPTION = 'simple_content_order_paused_post_types';
-const PLUGIN_ROW = 'tr[data-plugin="simple-content-order/simple-content-order.php"]';
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
+const PAUSES_OPTION = 'sortline_paused_post_types';
+const PLUGIN_ROW = 'tr[data-plugin="sortline/sortline.php"]';
+const ROWS = '#sortline-list > li.sortline-item';
 
 /**
  * Reads the IDs of the Books Pagina Ordina rows, first to last.
@@ -16,7 +16,7 @@ const ROWS = '#simple-content-order-list > li.simple-content-order-item';
  * @return {Promise<number[]>}
  */
 async function listedBooks( page ) {
-	await page.goto( '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book' );
+	await page.goto( '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book' );
 	return page.locator( ROWS ).evaluateAll( ( items ) => items.map( ( item ) => Number( item.getAttribute( 'data-id' ) ) ) );
 }
 
@@ -39,8 +39,8 @@ async function togglePlugin( page, action ) {
  * @param {boolean}                         checked
  */
 async function setBooksSortable( page, checked ) {
-	await page.goto( '/wp-admin/tools.php?page=simple-content-order' );
-	await page.locator( '#simple-content-order-post-types input[value="sco_book"]' ).setChecked( checked );
+	await page.goto( '/wp-admin/tools.php?page=sortline' );
+	await page.locator( '#sortline-post-types input[value="sco_book"]' ).setChecked( checked );
 	await page.getByRole( 'button', { name: 'Save Changes' } ).click();
 	await expect( page.locator( '#setting-error-settings_updated' ) ).toBeVisible();
 }

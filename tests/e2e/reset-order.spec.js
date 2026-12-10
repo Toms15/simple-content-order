@@ -4,14 +4,14 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders, setMenuOrder } = require( './utils/posts' );
 const { wpCli } = require( './utils/wp-cli' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
 
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
-const SAVE_ACTION = 'simple-content-order-save-order';
+const ROWS = '#sortline-list > li.sortline-item';
+const SAVE_ACTION = 'sortline-save-order';
 
 /**
  * Reads the IDs of the rows, in the order the list shows them.
@@ -162,7 +162,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		await expect( reset ).not.toHaveClass( /\bbutton-primary\b/ );
 
 		// In the same box as "Save order", below it.
-		const sameBox = await reset.evaluate( ( button ) => button.closest( '.simple-content-order-sidebar' )?.contains( document.getElementById( 'simple-content-order-save' ) ) );
+		const sameBox = await reset.evaluate( ( button ) => button.closest( '.sortline-sidebar' )?.contains( document.getElementById( 'sortline-save' ) ) );
 		expect( sameBox ).toBe( true );
 		const saveBox = /** @type {{ x: number, y: number, width: number, height: number }} */ ( await saveButton( page ).boundingBox() );
 		const resetBox = /** @type {{ x: number, y: number, width: number, height: number }} */ ( await reset.boundingBox() );
@@ -224,7 +224,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		const states = await page.locator( ROWS ).evaluateAll( ( items ) =>
 			items.map( ( item ) =>
 				[ 'top', 'up', 'down', 'bottom' ].map(
-					( which ) => /** @type {HTMLButtonElement} */ ( item.querySelector( `.simple-content-order-move-${ which }` ) ).disabled
+					( which ) => /** @type {HTMLButtonElement} */ ( item.querySelector( `.sortline-move-${ which }` ) ).disabled
 				)
 			)
 		);
@@ -235,9 +235,9 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		expect( states.slice( 1, -1 ).every( ( row ) => row.every( ( disabled ) => ! disabled ) ) ).toBe( true );
 
 		// Unsaved: leaving asks first, and staying keeps the reset order.
-		await page.locator( `${ ROWS }[data-id="${ alpha }"] a.simple-content-order-item-edit` ).click();
+		await page.locator( `${ ROWS }[data-id="${ alpha }"] a.sortline-item-edit` ).click();
 		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
-		await expect( page ).toHaveURL( /page=simple-content-order-reorder-sco_book/ );
+		await expect( page ).toHaveURL( /page=sortline-reorder-sco_book/ );
 		expect( await listedIds( page ) ).toEqual( expected );
 
 		// Undone by not saving: leaving without saving, the list is as stored again.
@@ -284,11 +284,11 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		} );
 
 		await page.goto( BOOKS_URL );
-		const state = await page.locator( '#simple-content-order-list' ).getAttribute( 'data-state' );
+		const state = await page.locator( '#sortline-list' ).getAttribute( 'data-state' );
 		await resetButton( page ).click();
 		const expected = booksByDate();
 		await saveButton( page ).click();
-		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		await expect( saveButton( page ) ).toBeDisabled();
 
 		// The one save request there is, with the order shown and the state the page opened with.
@@ -317,7 +317,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		const response = page.waitForResponse( ( res ) => res.url().includes( 'admin-ajax.php' ) );
 		await saveButton( page ).click();
 		expect( ( await response ).status() ).toBe( 409 );
-		await expect( page.locator( '#simple-content-order-notice' ) ).toContainText( 'The order has changed since this page was opened.' );
+		await expect( page.locator( '#sortline-notice' ) ).toContainText( 'The order has changed since this page was opened.' );
 		await expect( saveButton( page ) ).toBeDisabled();
 		expect( readMenuOrders( 'sco_book' ) ).toEqual( stored );
 
@@ -337,7 +337,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		await resetButton( page ).click();
 		expect( await listedIds( page ) ).not.toContain( trashed );
 		await saveButton( page ).click();
-		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 
 		expect( readMenuOrders( 'sco_book' )[ trashed ] ).toBe( 42 );
 		expect( wpCli( [ 'post', 'get', String( trashed ), '--field=post_status' ] ) ).toBe( 'trash' );
@@ -349,7 +349,7 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		// Reset and saved: the stored order is now the one by publication date.
 		await resetButton( page ).click();
 		await saveButton( page ).click();
-		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 
 		await page.goto( BOOKS_URL );
 		const before = await listedIds( page );

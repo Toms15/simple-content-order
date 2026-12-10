@@ -4,7 +4,7 @@
  * failing on any error or warning.
  *
  * Plugin Check sees exactly the files that ship: it checks
- * build/simple-content-order (produced by bin/build.sh from the git-tracked
+ * build/sortline (produced by bin/build.sh from the git-tracked
  * files minus .distignore), reached through the plugin's wp-env mapping.
  *
  * `wp plugin check` always exits with 0, so the exit code is derived from its
@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process';
 
 const BUILD_IN_CONTAINER =
-	'/var/www/html/wp-content/plugins/simple-content-order/build/simple-content-order';
+	'/var/www/html/wp-content/plugins/sortline/build/sortline';
 
 const build = spawnSync( 'bash', [ 'bin/build.sh' ], { stdio: 'inherit' } );
 if ( build.status !== 0 ) {

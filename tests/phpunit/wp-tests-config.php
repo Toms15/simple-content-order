@@ -5,7 +5,7 @@
  * Shares the database of the wp-env site but uses its own table prefix, so a
  * PHPUnit run never touches the tables used by the browser tests.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- WordPress test suite globals and constants.

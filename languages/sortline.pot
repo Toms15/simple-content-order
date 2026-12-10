@@ -2,8 +2,8 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Simple Content Order 0.1.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/simple-content-order\n"
+"Project-Id-Version: Sortline 0.1.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/sortline\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
@@ -12,20 +12,20 @@ msgstr ""
 "POT-Creation-Date: 2026-12-10T11:34:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
-"X-Domain: simple-content-order\n"
+"X-Domain: sortline\n"
 
 #. Plugin Name of the plugin
-#: simple-content-order.php
-msgid "Simple Content Order"
+#: sortline.php
+msgid "Sortline"
 msgstr ""
 
 #. Description of the plugin
-#: simple-content-order.php
+#: sortline.php
 msgid "Set a manual order for posts and custom post types and show content in that order."
 msgstr ""
 
 #. Author of the plugin
-#: simple-content-order.php
+#: sortline.php
 msgid "Tommaso Costantini"
 msgstr ""
 

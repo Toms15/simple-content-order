@@ -2,10 +2,10 @@
 /**
  * Smoke tests for the plugin bootstrap.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
@@ -17,14 +17,14 @@ class PluginTest extends WP_UnitTestCase {
 	/**
 	 * Plugin basename as WordPress sees it.
 	 */
-	private const BASENAME = 'simple-content-order/simple-content-order.php';
+	private const BASENAME = 'sortline/sortline.php';
 
 	/**
 	 * The main file is loaded and its bootstrap hook is registered.
 	 */
 	public function test_plugin_is_loaded(): void {
-		$this->assertSame( '0.1.0', \SimpleContentOrder\VERSION );
-		$this->assertNotFalse( has_action( 'init', 'SimpleContentOrder\load_textdomain' ) );
+		$this->assertSame( '0.1.0', \Sortline\VERSION );
+		$this->assertNotFalse( has_action( 'init', 'Sortline\load_textdomain' ) );
 	}
 
 	/**
@@ -32,7 +32,7 @@ class PluginTest extends WP_UnitTestCase {
 	 */
 	public function test_plugin_header(): void {
 		$data = get_file_data(
-			\SimpleContentOrder\PLUGIN_FILE,
+			\Sortline\PLUGIN_FILE,
 			array(
 				'Name'        => 'Plugin Name',
 				'TextDomain'  => 'Text Domain',
@@ -42,8 +42,8 @@ class PluginTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 'Simple Content Order', $data['Name'] );
-		$this->assertSame( 'simple-content-order', $data['TextDomain'] );
+		$this->assertSame( 'Sortline', $data['Name'] );
+		$this->assertSame( 'sortline', $data['TextDomain'] );
 		$this->assertSame( '6.5', $data['RequiresWP'] );
 		$this->assertSame( '8.1', $data['RequiresPHP'] );
 		$this->assertSame( 'GPLv2 or later', $data['License'] );
@@ -54,16 +54,16 @@ class PluginTest extends WP_UnitTestCase {
 	 * so WordPress loads translations shipped with the plugin.
 	 */
 	public function test_text_domain_uses_plugin_languages_folder(): void {
-		$languages_dir = WP_PLUGIN_DIR . '/simple-content-order/languages';
+		$languages_dir = WP_PLUGIN_DIR . '/sortline/languages';
 
 		// Pretend the folder ships an Italian translation, without writing files.
 		$fake_files = static function ( $files, $path ) use ( $languages_dir ) {
-			return rtrim( $path, '/' ) === $languages_dir ? array( $languages_dir . '/simple-content-order-it_IT.mo' ) : $files;
+			return rtrim( $path, '/' ) === $languages_dir ? array( $languages_dir . '/sortline-it_IT.mo' ) : $files;
 		};
 		add_filter( 'pre_get_language_files_from_path', $fake_files, 10, 2 );
 
-		\SimpleContentOrder\load_textdomain();
-		$path = $GLOBALS['wp_textdomain_registry']->get( 'simple-content-order', 'it_IT' );
+		\Sortline\load_textdomain();
+		$path = $GLOBALS['wp_textdomain_registry']->get( 'sortline', 'it_IT' );
 
 		remove_filter( 'pre_get_language_files_from_path', $fake_files, 10 );
 

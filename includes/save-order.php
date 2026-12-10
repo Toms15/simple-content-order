@@ -3,10 +3,10 @@
  * Saving the ordine manuale from the Pagina Ordina: the "Save order" request and
  * the public API that writes the new sequence into `menu_order`.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * AJAX action of the "Save order" request.
  */
-const SAVE_ORDER_ACTION = 'simple-content-order-save-order';
+const SAVE_ORDER_ACTION = 'sortline-save-order';
 
 /**
  * Most posts whose cache is cleaned after one query that loads them in full.
@@ -107,7 +107,7 @@ function get_order_state( array $menu_orders ): string {
 function get_order_lock_name( string $post_type ): string {
 	global $wpdb;
 
-	return 'simple_content_order_' . md5( DB_NAME . '|' . $wpdb->posts . '|' . $post_type );
+	return 'sortline_' . md5( DB_NAME . '|' . $wpdb->posts . '|' . $post_type );
 }
 
 /**
@@ -217,34 +217,34 @@ function unlock_manual_order( string $post_type ): void {
  */
 function validate_manual_order( string $post_type, array $ids, array $current, ?string $opened_state = null ): ?\WP_Error {
 	if ( ! $ids ) {
-		return new \WP_Error( 'simple_content_order_empty_order', __( 'There is no order to save.', 'simple-content-order' ) );
+		return new \WP_Error( 'sortline_empty_order', __( 'There is no order to save.', 'sortline' ) );
 	}
 
 	if ( null !== $opened_state && ! hash_equals( get_order_state( $current ), $opened_state ) ) {
 		return new \WP_Error(
-			'simple_content_order_conflict',
-			__( 'The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost.', 'simple-content-order' ),
+			'sortline_conflict',
+			__( 'The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost.', 'sortline' ),
 			array( 'post_type' => $post_type )
 		);
 	}
 
 	if ( count( $ids ) !== count( array_unique( $ids ) ) ) {
-		return new \WP_Error( 'simple_content_order_duplicate_posts', __( 'The order lists the same item more than once.', 'simple-content-order' ) );
+		return new \WP_Error( 'sortline_duplicate_posts', __( 'The order lists the same item more than once.', 'sortline' ) );
 	}
 
 	// Only posts of this post type, in a status the Pagina Ordina lists.
 	foreach ( $ids as $id ) {
 		if ( ! array_key_exists( $id, $current ) ) {
 			return new \WP_Error(
-				'simple_content_order_foreign_post',
-				__( 'The order holds an item that cannot be sorted here.', 'simple-content-order' ),
+				'sortline_foreign_post',
+				__( 'The order holds an item that cannot be sorted here.', 'sortline' ),
 				array( 'post_type' => $post_type )
 			);
 		}
 	}
 
 	if ( null !== $opened_state && count( $ids ) !== count( $current ) ) {
-		return new \WP_Error( 'simple_content_order_incomplete_order', __( 'The order does not list every item. Reload the page and try again.', 'simple-content-order' ) );
+		return new \WP_Error( 'sortline_incomplete_order', __( 'The order does not list every item. Reload the page and try again.', 'sortline' ) );
 	}
 
 	return null;
@@ -325,12 +325,12 @@ function save_manual_order( string $post_type, array $ids, ?string $opened_state
  */
 function save_manual_order_with_state( string $post_type, array $ids, ?string $opened_state = null ): array|\WP_Error {
 	if ( ! is_sortable_post_type( $post_type ) ) {
-		return new \WP_Error( 'simple_content_order_not_sortable', __( 'This content cannot be sorted.', 'simple-content-order' ) );
+		return new \WP_Error( 'sortline_not_sortable', __( 'This content cannot be sorted.', 'sortline' ) );
 	}
 
 	$locked = lock_manual_order( $post_type );
 	if ( false === $locked ) {
-		return new \WP_Error( 'simple_content_order_busy', __( 'The order is being saved by someone else. Please try again in a moment.', 'simple-content-order' ) );
+		return new \WP_Error( 'sortline_busy', __( 'The order is being saved by someone else. Please try again in a moment.', 'sortline' ) );
 	}
 
 	try {
@@ -396,7 +396,7 @@ function write_manual_order( string $post_type, array $ids, ?string $opened_stat
 		$wpdb->show_errors( $shown );
 
 		if ( false === $updated ) {
-			return new \WP_Error( 'simple_content_order_write_failed', __( 'The order could not be saved. Please try again.', 'simple-content-order' ) );
+			return new \WP_Error( 'sortline_write_failed', __( 'The order could not be saved. Please try again.', 'sortline' ) );
 		}
 
 		clean_saved_posts_cache( array_keys( $changes ) );
@@ -447,14 +447,14 @@ function ajax_save_manual_order(): void {
 
 	if ( '' === $post_type || ! check_ajax_referer( get_save_order_nonce_action( $post_type ), 'nonce', false ) ) {
 		wp_send_json_error(
-			array( 'message' => __( 'Your session has expired. Please reload the page.', 'simple-content-order' ) ),
+			array( 'message' => __( 'Your session has expired. Please reload the page.', 'sortline' ) ),
 			403
 		);
 	}
 
 	if ( ! current_user_can_reorder( $post_type ) ) {
 		wp_send_json_error(
-			array( 'message' => __( 'Sorry, you are not allowed to reorder this content.', 'simple-content-order' ) ),
+			array( 'message' => __( 'Sorry, you are not allowed to reorder this content.', 'sortline' ) ),
 			403
 		);
 	}
@@ -462,7 +462,7 @@ function ajax_save_manual_order(): void {
 	$ids = parse_submitted_order( isset( $_POST['order'] ) ? sanitize_text_field( wp_unslash( $_POST['order'] ) ) : null );
 	if ( null === $ids ) {
 		wp_send_json_error(
-			array( 'message' => __( 'There is no order to save.', 'simple-content-order' ) ),
+			array( 'message' => __( 'There is no order to save.', 'sortline' ) ),
 			400
 		);
 	}
@@ -473,9 +473,9 @@ function ajax_save_manual_order(): void {
 	$result = save_manual_order_with_state( $post_type, $ids, $opened_state );
 	if ( is_wp_error( $result ) ) {
 		$statuses = array(
-			'simple_content_order_conflict'     => 409,
-			'simple_content_order_busy'         => 503,
-			'simple_content_order_write_failed' => 500,
+			'sortline_conflict'     => 409,
+			'sortline_busy'         => 503,
+			'sortline_write_failed' => 500,
 		);
 		wp_send_json_error(
 			array(
@@ -490,7 +490,7 @@ function ajax_save_manual_order(): void {
 		array(
 			'changed' => $result['changed'],
 			'state'   => $result['state'],
-			'message' => __( 'Order saved.', 'simple-content-order' ),
+			'message' => __( 'Order saved.', 'sortline' ),
 		)
 	);
 }

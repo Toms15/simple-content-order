@@ -1,4 +1,4 @@
-# Simple Content Order
+# Sortline
 
 Plugin WordPress che permette di definire a mano la sequenza dei contenuti di uno o più post type e di farla rispettare quando i contenuti vengono mostrati.
 

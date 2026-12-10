@@ -2,16 +2,16 @@
 /**
  * Tests for `orderby=manual`, the explicit request for the ordine manuale.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_Query;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * WP_Query, get_posts(), the REST API and the Query Loop block can ask for the ordine manuale with `orderby=manual`.
@@ -26,7 +26,7 @@ class ManualOrderbyTest extends WP_UnitTestCase {
 
 		// The fixtures set each menu_order by hand; placing new posts first is covered
 		// by NewPostOrderTest. The hook comes back after each test.
-		remove_action( 'transition_post_status', 'SimpleContentOrder\\on_post_status_transition' );
+		remove_action( 'transition_post_status', 'Sortline\\on_post_status_transition' );
 
 		foreach ( array(
 			'sco_test_flat'  => 'Flat items',

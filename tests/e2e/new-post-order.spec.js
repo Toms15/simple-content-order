@@ -4,12 +4,12 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { wpCli } = require( './utils/wp-cli' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
-const ISSUES_IN_BLOCK_EDITOR_OPTION = 'simple_content_order_fixtures_issues_in_block_editor';
+const ISSUES_IN_BLOCK_EDITOR_OPTION = 'sortline_fixtures_issues_in_block_editor';
 
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const ROWS = '#sortline-list > li.sortline-item';
 
 /**
  * Reads the stored status of a post.
@@ -30,9 +30,9 @@ function postStatus( id ) {
  */
 async function listedIds( page, postType ) {
 	const urls = {
-		post: 'edit.php?page=simple-content-order-reorder-post',
-		sco_book: 'edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book',
-		sco_issue: 'admin.php?page=simple-content-order-reorder-sco_issue',
+		post: 'edit.php?page=sortline-reorder-post',
+		sco_book: 'edit.php?post_type=sco_book&page=sortline-reorder-sco_book',
+		sco_issue: 'admin.php?page=sortline-reorder-sco_issue',
 	};
 	await page.goto( `/wp-admin/${ urls[ /** @type {keyof typeof urls} */ ( postType ) ] }` );
 	return page.locator( ROWS ).evaluateAll( ( items ) => items.map( ( item ) => Number( item.getAttribute( 'data-id' ) ) ) );

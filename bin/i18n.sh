@@ -3,8 +3,8 @@
 # commands, run in the wp-env `cli` container (start it with `npm run env:start`).
 #
 #   bash bin/i18n.sh            Rebuild everything:
-#                                 1. simple-content-order.pot from the source;
-#                                 2. every simple-content-order-<locale>.po
+#                                 1. sortline.pot from the source;
+#                                 2. every sortline-<locale>.po
 #                                    updated from the .pot (new strings come in
 #                                    untranslated, removed ones go);
 #                                 3. the .mo of each .po;
@@ -22,7 +22,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-slug="simple-content-order"
+slug="sortline"
 dir="languages"
 # What does not ship is not translated: the paths .distignore lists (comments
 # and blank lines dropped, leading slashes removed), as a comma-separated list.

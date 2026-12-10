@@ -8,7 +8,7 @@
  * with the notice, as a bar that stays in view.
  */
 
-.simple-content-order-layout {
+.sortline-layout {
 	display: flow-root;
 	max-width: 1260px;
 	margin-top: 1em;
@@ -16,13 +16,13 @@
 }
 
 /* Wide screens: no box of its own, the sidebar and the notice are laid out on their own. */
-.simple-content-order-toolbar {
+.sortline-toolbar {
 	display: contents;
 }
 
 /* Sidebar: a postbox, 280px wide, that stays in view while the list scrolls. */
 
-.simple-content-order-sidebar.postbox {
+.sortline-sidebar.postbox {
 	position: sticky;
 	top: 44px;
 	z-index: 2;
@@ -33,7 +33,7 @@
 	margin: 0 -300px 0 0;
 }
 
-.simple-content-order-sidebar-title {
+.sortline-sidebar-title {
 	margin: 0;
 	padding: 8px 12px;
 	border-bottom: 1px solid #c3c4c7;
@@ -41,7 +41,7 @@
 	line-height: 1.4;
 }
 
-.simple-content-order-save-action {
+.sortline-save-action {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -49,20 +49,20 @@
 	padding: 12px;
 }
 
-.simple-content-order-save-action .spinner {
+.sortline-save-action .spinner {
 	float: none;
 	margin: 0;
 }
 
 /* "Reset order": a quieter link, apart from "Save order". */
-.simple-content-order-reset-action {
+.sortline-reset-action {
 	padding: 10px 12px;
 	border-top: 1px solid #dcdcde;
 	background: #f6f7f7;
 }
 
 /* Disabled until the script runs: faded, not a live link. */
-.simple-content-order-reset-action .button-link:disabled {
+.sortline-reset-action .button-link:disabled {
 	color: #a7aaad;
 	cursor: default;
 }
@@ -72,7 +72,7 @@
  * so the outcome of a save shows wherever the list is scrolled to.
  */
 
-.simple-content-order-notice.notice {
+.sortline-notice.notice {
 	position: sticky;
 	top: 44px;
 	z-index: 2;
@@ -81,13 +81,13 @@
 	box-shadow: 0 -12px 0 #f0f0f1, 0 1px 1px rgba(0, 0, 0, 0.04);
 }
 
-.simple-content-order-notice[hidden] {
+.sortline-notice[hidden] {
 	display: none;
 }
 
 /* The list: one card per row, 2px apart, on the grey of the page. */
 
-.simple-content-order-list {
+.sortline-list {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -96,7 +96,7 @@
 	list-style: none;
 }
 
-.simple-content-order-item {
+.sortline-item {
 	margin: 0;
 	padding: 6px 12px 3px;
 	background: #fff;
@@ -110,26 +110,26 @@
  * changes: a row out of view keeps the place it has in view, so dragging
  * far never makes the placeholder jump.
  */
-.simple-content-order-list-measured > .simple-content-order-item {
+.sortline-list-measured > .sortline-item {
 	content-visibility: auto;
 }
 
 /* First line: the title with its Edit link, then the ID and the status. */
 
-.simple-content-order-item-details {
+.sortline-item-details {
 	display: flex;
 	align-items: center;
 	gap: 4px 12px;
 }
 
-.simple-content-order-item-title {
+.sortline-item-title {
 	flex: 0 1 auto;
 	min-width: 0;
 	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
-.simple-content-order-status {
+.sortline-status {
 	flex: none;
 	padding: 1px 8px;
 	border-radius: 10px;
@@ -139,35 +139,35 @@
 	line-height: 1.8;
 }
 
-.simple-content-order-status-publish {
+.sortline-status-publish {
 	background: #edfaef;
 	color: #00450c;
 }
 
-.simple-content-order-status-future {
+.sortline-status-future {
 	background: #f0f6fc;
 	color: #0a4b78;
 }
 
-.simple-content-order-status-draft,
-.simple-content-order-status-pending {
+.sortline-status-draft,
+.sortline-status-pending {
 	background: #fcf9e8;
 	color: #614200;
 }
 
-.simple-content-order-status-private {
+.sortline-status-private {
 	background: #f6f7f7;
 	color: #50575e;
 }
 
-.simple-content-order-item-id {
+.sortline-item-id {
 	flex: none;
 	margin-left: auto;
 	color: #646970;
 	font-variant-numeric: tabular-nums;
 }
 
-.simple-content-order-item-edit {
+.sortline-item-edit {
 	flex: none;
 }
 
@@ -176,14 +176,14 @@
  * with ~1000 rows the list stays short enough to scroll through.
  */
 
-.simple-content-order-item-move {
+.sortline-item-move {
 	display: flex;
 	justify-content: flex-end;
 	gap: 2px;
 	margin-top: 1px;
 }
 
-.simple-content-order-move {
+.sortline-move {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -199,47 +199,47 @@
 	cursor: pointer;
 }
 
-.simple-content-order-move-icon {
+.sortline-move-icon {
 	display: block;
 	width: 16px;
 	height: 16px;
 }
 
-.simple-content-order-move:hover:not(:disabled) {
+.sortline-move:hover:not(:disabled) {
 	border-color: #c3c4c7;
 	background: #f0f0f1;
 	color: #2271b1;
 }
 
-.simple-content-order-move:focus {
+.sortline-move:focus {
 	outline: none;
 }
 
 /* Transparent outline: shows in forced colors mode, where the shadow does not. */
-.simple-content-order-move:focus-visible {
+.sortline-move:focus-visible {
 	border-color: #2271b1;
 	box-shadow: 0 0 0 1px #2271b1;
 	outline: 2px solid transparent;
 	color: #2271b1;
 }
 
-.simple-content-order-move:disabled {
+.sortline-move:disabled {
 	color: #c3c4c7;
 	cursor: default;
 }
 
 /* Reordering. */
 
-.simple-content-order-list.ui-sortable .simple-content-order-item {
+.sortline-list.ui-sortable .sortline-item {
 	cursor: move;
 }
 
-.simple-content-order-item.ui-sortable-helper {
+.sortline-item.ui-sortable-helper {
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 /* Padded and bordered as a row: jQuery UI gives it the row's content height, so it is as tall as the row. */
-.simple-content-order-placeholder {
+.sortline-placeholder {
 	margin: 0;
 	padding: 6px 12px 3px;
 	border: 1px dashed #8c8f94;
@@ -251,11 +251,11 @@
 
 @media screen and (max-width: 850px) {
 
-	.simple-content-order-layout {
+	.sortline-layout {
 		padding-right: 0;
 	}
 
-	.simple-content-order-toolbar {
+	.sortline-toolbar {
 		display: block;
 		position: sticky;
 		top: 32px;
@@ -265,7 +265,7 @@
 		background: #f0f0f1;
 	}
 
-	.simple-content-order-sidebar.postbox {
+	.sortline-sidebar.postbox {
 		position: static;
 		display: flex;
 		flex-wrap: wrap;
@@ -280,7 +280,7 @@
 	}
 
 	/* Still the name of the box for screen readers. */
-	.simple-content-order-sidebar-title {
+	.sortline-sidebar-title {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -292,14 +292,14 @@
 		white-space: nowrap;
 	}
 
-	.simple-content-order-save-action,
-	.simple-content-order-reset-action {
+	.sortline-save-action,
+	.sortline-reset-action {
 		padding: 0;
 		border: 0;
 		background: none;
 	}
 
-	.simple-content-order-notice.notice {
+	.sortline-notice.notice {
 		position: static;
 		margin: 8px 0 0;
 		box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
@@ -308,21 +308,21 @@
 
 @media screen and (max-width: 782px) {
 
-	.simple-content-order-toolbar {
+	.sortline-toolbar {
 		top: 46px;
 	}
 
 	/* Big enough to tap. */
-	.simple-content-order-item-move {
+	.sortline-item-move {
 		gap: 4px;
 	}
 
-	.simple-content-order-move {
+	.sortline-move {
 		width: 32px;
 		height: 32px;
 	}
 
-	.simple-content-order-move-icon {
+	.sortline-move-icon {
 		width: 20px;
 		height: 20px;
 	}

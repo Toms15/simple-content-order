@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
-<ruleset name="Simple Content Order">
-	<description>Coding standards for Simple Content Order.</description>
+<ruleset name="Sortline">
+	<description>Coding standards for Sortline.</description>
 
 	<file>.</file>
 	<exclude-pattern>/node_modules/*</exclude-pattern>
@@ -23,7 +23,7 @@
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">
-				<element value="simple-content-order"/>
+				<element value="sortline"/>
 			</property>
 		</properties>
 	</rule>
@@ -31,9 +31,9 @@
 	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
 		<properties>
 			<property name="prefixes" type="array">
-				<element value="SimpleContentOrder"/>
-				<element value="simple_content_order"/>
-				<element value="SIMPLE_CONTENT_ORDER"/>
+				<element value="Sortline"/>
+				<element value="sortline"/>
+				<element value="SORTLINE"/>
 			</property>
 		</properties>
 	</rule>

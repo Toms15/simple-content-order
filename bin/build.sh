@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Copies the distributable plugin into build/simple-content-order: only files
+# Copies the distributable plugin into build/sortline: only files
 # tracked by git (in their working-tree state), minus everything listed in
 # .distignore. Untracked files never end up in the build.
 #
-# With --zip it also packs that folder into build/simple-content-order.zip,
-# with simple-content-order/ at the root of the archive, ready to upload on a
+# With --zip it also packs that folder into build/sortline.zip,
+# with sortline/ at the root of the archive, ready to upload on a
 # site's Plugins > Add New screen.
 set -euo pipefail
 
@@ -27,7 +27,7 @@ require() {
 require rsync
 if [ "$zip" = true ]; then require zip; fi
 
-slug="simple-content-order"
+slug="sortline"
 target="build/$slug"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT

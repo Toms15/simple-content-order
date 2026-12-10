@@ -11,7 +11,7 @@
  * @param {string}                             [options.handle] Part of the row to grab, the title by default.
  * @param {'start'|'end'}                      [options.x]      Grab it near its left end (default) or its right end.
  */
-async function drag( page, source, target, where, { handle = '.simple-content-order-item-title', x: side = 'start' } = {} ) {
+async function drag( page, source, target, where, { handle = '.sortline-item-title', x: side = 'start' } = {} ) {
 	await source.scrollIntoViewIfNeeded();
 	const from = await source.locator( handle ).boundingBox();
 	if ( ! from ) {

@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect } = require( '@playwright/test' );
 
-const PLUGIN_ROW = 'tr[data-plugin="simple-content-order/simple-content-order.php"]';
+const PLUGIN_ROW = 'tr[data-plugin="sortline/sortline.php"]';
 
 /**
  * Fails if the current page shows PHP errors, notices or activation problems.
@@ -31,7 +31,7 @@ test.describe( 'Plugin activation', () => {
 		await page.goto( '/wp-admin/plugins.php' );
 		const row = page.locator( PLUGIN_ROW );
 		await expect( row ).toHaveClass( /\bactive\b/ );
-		await expect( row.locator( '.plugin-title strong' ) ).toHaveText( 'Simple Content Order' );
+		await expect( row.locator( '.plugin-title strong' ) ).toHaveText( 'Sortline' );
 
 		await row.locator( '.deactivate a' ).click();
 		await expect( page.locator( '#message' ) ).toContainText( 'Plugin deactivated.' );

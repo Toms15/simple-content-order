@@ -7,10 +7,10 @@
  * `orderby=manual`. On those queries sticky posts stay where the ordine
  * manuale puts them (ADR-0002).
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder;
+namespace Sortline;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

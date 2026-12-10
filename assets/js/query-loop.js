@@ -69,11 +69,11 @@
 					null,
 					el(
 						PanelBody,
-						{ title: __( 'Order', 'simple-content-order' ) },
+						{ title: __( 'Order', 'sortline' ) },
 						el(
 							Notice,
 							{ status: 'warning', isDismissible: false },
-							__( 'The manual order is not available for this post type: the site shows this loop by date and the preview is empty. Pick an option in "Order by" to choose another order.', 'simple-content-order' )
+							__( 'The manual order is not available for this post type: the site shows this loop by date and the preview is empty. Pick an option in "Order by" to choose another order.', 'sortline' )
 						)
 					)
 				)
@@ -93,11 +93,11 @@
 				null,
 				el(
 					PanelBody,
-					{ title: __( 'Order', 'simple-content-order' ) },
+					{ title: __( 'Order', 'sortline' ) },
 					el( ToggleControl, {
 						__nextHasNoMarginBottom: true,
-						label: __( 'Manual order', 'simple-content-order' ),
-						help: __( 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.', 'simple-content-order' ),
+						label: __( 'Manual order', 'sortline' ),
+						help: __( 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.', 'sortline' ),
 						checked: enabled,
 						onChange: ( checked ) =>
 							setAttributes( { query: { ...query, orderBy: checked ? MANUAL : DEFAULT_ORDERBY } } ),
@@ -110,8 +110,8 @@
 	const withManualOrderToggle = createHigherOrderComponent(
 		( BlockEdit ) => ( props ) =>
 			'core/query' === props.name ? el( QueryLoopEdit, { ...props, BlockEdit } ) : el( BlockEdit, props ),
-		'withSimpleContentOrderToggle'
+		'withSortlineToggle'
 	);
 
-	addFilter( 'editor.BlockEdit', 'simple-content-order/query-loop', withManualOrderToggle );
-} )( window.wp, window.simpleContentOrderQueryLoop );
+	addFilter( 'editor.BlockEdit', 'sortline/query-loop', withManualOrderToggle );
+} )( window.wp, window.sortlineQueryLoop );

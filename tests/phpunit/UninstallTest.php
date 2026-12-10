@@ -3,10 +3,10 @@
  * Tests for the uninstall routine: deleting the plugin removes all and only its
  * options, on every site of a network, and leaves menu_order alone.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
@@ -19,12 +19,12 @@ class UninstallTest extends WP_UnitTestCase {
 	/**
 	 * Plugin basename as WordPress sees it.
 	 */
-	private const BASENAME = 'simple-content-order/simple-content-order.php';
+	private const BASENAME = 'sortline/sortline.php';
 
 	/**
 	 * Option of another plugin whose name starts like the plugin's options.
 	 */
-	private const FOREIGN_OPTION = 'simple_content_order_other_plugin';
+	private const FOREIGN_OPTION = 'sortline_other_plugin';
 
 	/**
 	 * Enables a post type through its option, as the Impostazioni di ordinamento save it.
@@ -33,7 +33,7 @@ class UninstallTest extends WP_UnitTestCase {
 	 * @return void
 	 */
 	private function enable_post_types( array $post_types ): void {
-		update_option( \SimpleContentOrder\SETTINGS_OPTION, $post_types );
+		update_option( \Sortline\SETTINGS_OPTION, $post_types );
 	}
 
 	/**
@@ -46,7 +46,7 @@ class UninstallTest extends WP_UnitTestCase {
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', self::BASENAME ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant, defined as uninstall_plugin() does.
 		}
-		include WP_PLUGIN_DIR . '/simple-content-order/uninstall.php';
+		include WP_PLUGIN_DIR . '/sortline/uninstall.php';
 	}
 
 	/**
@@ -57,7 +57,7 @@ class UninstallTest extends WP_UnitTestCase {
 	private function prefixed_options(): array {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads the table itself, past the options cache.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $wpdb->esc_like( 'simple_content_order_' ) . '%' ) );
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $wpdb->esc_like( 'sortline_' ) . '%' ) );
 		return array_values( array_diff( $names, array( self::FOREIGN_OPTION ) ) );
 	}
 
@@ -104,8 +104,8 @@ class UninstallTest extends WP_UnitTestCase {
 	 * @return string[] Absolute paths.
 	 */
 	private function shipped_php_files(): array {
-		$root  = dirname( \SimpleContentOrder\PLUGIN_FILE );
-		$files = array_merge( array( $root . '/simple-content-order.php', $root . '/uninstall.php' ), glob( $root . '/includes/*.php' ) );
+		$root  = dirname( \Sortline\PLUGIN_FILE );
+		$files = array_merge( array( $root . '/sortline.php', $root . '/uninstall.php' ), glob( $root . '/includes/*.php' ) );
 		sort( $files );
 		return $files;
 	}
@@ -125,7 +125,7 @@ class UninstallTest extends WP_UnitTestCase {
 		}
 		$this->assertTrue( is_array( $token ) && in_array( $token[0], array( T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED ), true ), "{$location}: unexpected option name" );
 		$name = ltrim( $token[1], '\\' );
-		foreach ( array( 'SimpleContentOrder\\' . $name, $name ) as $constant ) {
+		foreach ( array( 'Sortline\\' . $name, $name ) as $constant ) {
 			if ( defined( $constant ) ) {
 				return (string) constant( $constant );
 			}
@@ -193,7 +193,7 @@ class UninstallTest extends WP_UnitTestCase {
 	 * stores: an option added without joining the list fails here.
 	 */
 	public function test_plugin_options_lists_every_option_the_plugin_writes(): void {
-		$expected = \SimpleContentOrder\PLUGIN_OPTIONS;
+		$expected = \Sortline\PLUGIN_OPTIONS;
 		sort( $expected );
 
 		$this->assertSame( $expected, $this->options_written_by_the_code() );
@@ -210,7 +210,7 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->enable_post_types( array() );
 		update_option( self::FOREIGN_OPTION, 'kept' );
 		$this->assertSame(
-			array( 'simple_content_order_initialized_post_types', 'simple_content_order_paused_post_types', 'simple_content_order_post_types' ),
+			array( 'sortline_initialized_post_types', 'sortline_paused_post_types', 'sortline_post_types' ),
 			$this->prefixed_options()
 		);
 		$blogname = get_option( 'blogname' );
@@ -250,7 +250,7 @@ class UninstallTest extends WP_UnitTestCase {
 		$ids = self::factory()->post->create_many( 2 );
 		$this->enable_post_types( array( 'post' ) );
 		$options = array();
-		foreach ( \SimpleContentOrder\PLUGIN_OPTIONS as $name ) {
+		foreach ( \Sortline\PLUGIN_OPTIONS as $name ) {
 			$options[ $name ] = get_option( $name );
 		}
 		$orders = $this->menu_orders( $ids );
@@ -261,7 +261,7 @@ class UninstallTest extends WP_UnitTestCase {
 		foreach ( $options as $name => $value ) {
 			wp_cache_delete( $name, 'options' );
 			wp_cache_delete( 'alloptions', 'options' );
-			if ( \SimpleContentOrder\PAUSES_OPTION === $name ) {
+			if ( \Sortline\PAUSES_OPTION === $name ) {
 				$this->assertSame( array( 'post' ), array_keys( get_option( $name ) ), $name );
 				continue;
 			}

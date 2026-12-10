@@ -2,18 +2,18 @@
 /**
  * Tests for the Impostazioni di ordinamento and the post type ordinabile API.
  *
- * @package SimpleContentOrder
+ * @package Sortline
  */
 
-namespace SimpleContentOrder\Tests;
+namespace Sortline\Tests;
 
 use WP_UnitTestCase;
 
-use function SimpleContentOrder\get_eligible_post_types;
-use function SimpleContentOrder\get_sortable_post_types;
-use function SimpleContentOrder\is_sortable_post_type;
+use function Sortline\get_eligible_post_types;
+use function Sortline\get_sortable_post_types;
+use function Sortline\is_sortable_post_type;
 
-use const SimpleContentOrder\SETTINGS_OPTION;
+use const Sortline\SETTINGS_OPTION;
 
 /**
  * Which post types are eligible, how the choice is saved and read back.

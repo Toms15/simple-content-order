@@ -5,12 +5,12 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders, restoreMenuOrders } = require( './utils/posts' );
 const { drag } = require( './utils/drag' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 const SORTABLE = [ 'post', 'sco_book', 'sco_issue', 'sco_note' ];
 
-const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=simple-content-order-reorder-sco_book';
-const ROWS = '#simple-content-order-list > li.simple-content-order-item';
+const BOOKS_URL = '/wp-admin/edit.php?post_type=sco_book&page=sortline-reorder-sco_book';
+const ROWS = '#sortline-list > li.sortline-item';
 const CONFLICT_MESSAGE = 'The order has changed since this page was opened. Reload the page to see the current order; your changes here will be lost.';
 
 const EDITOR = { login: 'sco_conflict_editor', password: 'sco-conflict-password' };
@@ -108,7 +108,7 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 	 * @param {number[]}                        current  IDs of the first rows of the stored order.
 	 */
 	async function expectConflict( page, unsaved, current ) {
-		const notice = page.locator( '#simple-content-order-notice' );
+		const notice = page.locator( '#sortline-notice' );
 		await expect( notice ).toBeVisible();
 		await expect( notice ).toHaveText( CONFLICT_MESSAGE );
 		await expect( notice ).toHaveClass( /notice-error/ );
@@ -118,10 +118,10 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 		await expect( save ).toBeDisabled();
 
 		// Moving a row keeps the request to reload, and still can't be saved.
-		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] .simple-content-order-move-down` ).click();
+		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] .sortline-move-down` ).click();
 		await expect( notice ).toHaveText( CONFLICT_MESSAGE );
 		await expect( save ).toBeDisabled();
-		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] .simple-content-order-move-up` ).click();
+		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] .sortline-move-up` ).click();
 		expect( ( await listedIds( page ) ).slice( 0, unsaved.length ) ).toEqual( unsaved );
 
 		// The changes are still unsaved: reloading asks first, and staying keeps them.
@@ -132,9 +132,9 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 			dialog.dismiss();
 		};
 		page.on( 'dialog', dismiss );
-		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] a.simple-content-order-item-edit` ).click();
+		await page.locator( `${ ROWS }[data-id="${ unsaved[ 0 ] }"] a.sortline-item-edit` ).click();
 		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
-		await expect( page ).toHaveURL( /page=simple-content-order-reorder-sco_book/ );
+		await expect( page ).toHaveURL( /page=sortline-reorder-sco_book/ );
 		expect( ( await listedIds( page ) ).slice( 0, unsaved.length ) ).toEqual( unsaved );
 		page.off( 'dialog', dismiss );
 
@@ -168,7 +168,7 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 			expect( await clickSave( editor ) ).toBe( 200 );
 			await moveBefore( editor, bravo, charlie );
 			expect( await clickSave( editor ) ).toBe( 200 );
-			await expect( editor.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+			await expect( editor.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 			const editorOrder = [ bravo, charlie, alpha, delta ];
 			expect( storedOrders( editorOrder ) ).toEqual( [ 0, 1, 2, 3 ] );
 
@@ -262,13 +262,13 @@ test.describe( 'Pagina Ordina: a save is refused when the order changed since th
 
 		await moveBefore( page, delta, alpha );
 		expect( await clickSave( page ) ).toBe( 200 );
-		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		expect( storedOrders( [ delta, alpha, bravo, charlie ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 
 		// A second save from the same page starts from the order just saved.
 		await moveBefore( page, charlie, delta );
 		expect( await clickSave( page ) ).toBe( 200 );
-		await expect( page.locator( '#simple-content-order-notice' ) ).toHaveText( 'Order saved.' );
+		await expect( page.locator( '#sortline-notice' ) ).toHaveText( 'Order saved.' );
 		expect( storedOrders( [ charlie, delta, alpha, bravo ] ) ).toEqual( [ 0, 1, 2, 3 ] );
 		await expect( page.getByRole( 'button', { name: 'Save order' } ) ).toBeDisabled();
 

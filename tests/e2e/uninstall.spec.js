@@ -5,8 +5,8 @@ const { readOption, restoreOption } = require( './utils/options' );
 const { createPost, deletePosts, readMenuOrders } = require( './utils/posts' );
 const { ZIP_INSTALL_DIR, ZIP_INSTALL_OPTION, ZIP_INSTALL_ROW, build, installZipThroughAdmin, removeZipInstall } = require( './utils/zip-install' );
 
-const OPTION = 'simple_content_order_post_types';
-const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
+const OPTION = 'sortline_post_types';
+const INITIALIZED_OPTION = 'sortline_initialized_post_types';
 
 /**
  * Lists the names of the options starting with the plugin prefix.
@@ -14,7 +14,7 @@ const INITIALIZED_OPTION = 'simple_content_order_initialized_post_types';
  * @return {string[]}
  */
 function prefixedOptions() {
-	return JSON.parse( wpCli( [ 'option', 'list', '--search=simple_content_order_*', '--field=option_name', '--format=json' ] ) ).sort();
+	return JSON.parse( wpCli( [ 'option', 'list', '--search=sortline_*', '--field=option_name', '--format=json' ] ) ).sort();
 }
 
 // The working copy is mapped into wp-env, so deleting it would delete the repository: the
@@ -87,8 +87,8 @@ test.describe( 'Uninstall', () => {
 		await row.locator( '.delete a' ).click();
 		const body = await ( await deleted ).json();
 		expect( body.success ).toBe( true );
-		expect( body.data.pluginName ).toBe( 'Simple Content Order' );
-		await expect( page.locator( '.plugin-deleted-tr' ) ).toHaveText( 'Simple Content Order was successfully deleted.' );
+		expect( body.data.pluginName ).toBe( 'Sortline' );
+		await expect( page.locator( '.plugin-deleted-tr' ) ).toHaveText( 'Sortline was successfully deleted.' );
 		expect( deleteRequests ).toHaveLength( 1 );
 		wpCli( [ 'cache', 'flush' ] );
 		expect( JSON.parse( wpCli( [ 'plugin', 'list', '--field=name', '--format=json' ] ) ) ).not.toContain( ZIP_INSTALL_DIR );
@@ -97,7 +97,7 @@ test.describe( 'Uninstall', () => {
 		expect( readOption( INITIALIZED_OPTION ) ).toBeNull();
 		// The fixtures' options share the prefix but belong to another plugin: they stay.
 		const remaining = prefixedOptions();
-		expect( remaining.filter( ( name ) => ! name.startsWith( 'simple_content_order_fixtures_' ) ) ).toEqual( [] );
+		expect( remaining.filter( ( name ) => ! name.startsWith( 'sortline_fixtures_' ) ) ).toEqual( [] );
 		expect( remaining ).toContain( ZIP_INSTALL_OPTION );
 		expect( wpCli( [ 'option', 'get', 'blogname' ] ) ).toBe( blogname );
 		expect( readMenuOrders( 'sco_book' ) ).toEqual( orders );

@@ -5,6 +5,7 @@
 /.github
 /.idea
 /.vscode
+/.wordpress-org
 /.wp-env-plugins
 /artifacts
 /bin

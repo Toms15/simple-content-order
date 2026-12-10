@@ -83,6 +83,7 @@ test.describe( 'Distributable package', () => {
 			/^vendor\//,
 			/^node_modules\//,
 			/^\.github\//,
+			/^\.wordpress-org\//,
 			/^(artifacts|test-results|playwright-report|build)\//,
 			/^\.env/,
 			/^\.wp-env/,
@@ -121,6 +122,22 @@ test.describe( 'Distributable package', () => {
 			( { label, file } ) => previousName.test( label ) || previousName.test( fs.readFileSync( file, 'latin1' ) )
 		);
 		expect( residues.map( ( { label } ) => label ) ).toEqual( [] );
+	} );
+
+	test( 'leaves the WordPress.org screenshots out of the build and the zip', () => {
+		build( [ '--zip' ] );
+
+		// They are committed, so only .distignore keeps them out.
+		const assets = trackedFiles().filter( ( file ) => file.startsWith( '.wordpress-org/' ) );
+		expect( assets ).toEqual( expect.arrayContaining( [ 1, 2, 3, 4 ].map( ( n ) => `.wordpress-org/screenshot-${ n }.png` ) ) );
+
+		const names = new Set( assets.map( ( file ) => path.basename( file ) ) );
+		const built = listFiles( BUILD_DIR );
+		const zipped = execFileSync( 'unzip', [ '-Z1', ZIP ], { encoding: 'utf8' } ).trim().split( '\n' );
+		for ( const file of [ ...built, ...zipped ] ) {
+			expect( file, `"${ file }" must not ship` ).not.toMatch( /(^|\/)\.wordpress-org(\/|$)/ );
+			expect( names.has( path.basename( file ) ), `"${ file }" must not ship` ).toBe( false );
+		}
 	} );
 
 	test( 'build/ and zip files are not tracked by git', () => {

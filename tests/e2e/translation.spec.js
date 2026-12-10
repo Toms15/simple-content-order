@@ -133,6 +133,7 @@ test.describe( 'Translation', () => {
 			await expect( page.locator( '.wrap > p.description' ) ).toHaveText(
 				"Trascina gli elementi, o spostali con i pulsanti freccia, nell'ordine che preferisci, poi salva l'ordine."
 			);
+			await expect( page.locator( '.simple-content-order-sidebar' ).getByRole( 'heading' ) ).toHaveText( 'Ordine' );
 			const row = page.locator( `${ ROWS }[data-id="${ beta }"]` );
 			await expect( row.getByRole( 'link', { name: `Modifica “${ TITLES[ 1 ] }”`, exact: true } ) ).toHaveCount( 1 );
 			await expect( row.getByRole( 'button', { name: `Sposta “${ TITLES[ 1 ] }” in giù`, exact: true } ) ).toHaveCount( 1 );

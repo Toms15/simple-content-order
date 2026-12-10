@@ -152,24 +152,21 @@ test.describe( 'Pagina Ordina: "Reset order"', () => {
 		restoreOption( INITIALIZED_OPTION, initialized );
 	} );
 
-	test( 'sits next to "Save order" as a secondary button, enabled', async ( { page } ) => {
+	test( 'sits below "Save order", apart and quieter, enabled', async ( { page } ) => {
 		books = [ createPost( 'sco_book', { post_title: 'Reset Lone', post_status: 'publish' } ) ];
 		await page.goto( BOOKS_URL );
 
 		const reset = resetButton( page );
 		await expect( reset ).toBeVisible();
 		await expect( reset ).toBeEnabled();
-		await expect( reset ).toHaveClass( /\bbutton\b/ );
 		await expect( reset ).not.toHaveClass( /\bbutton-primary\b/ );
 
-		// Right after "Save order", in the same bar.
-		const next = await saveButton( page ).evaluate( ( save ) => save.nextElementSibling?.id );
-		expect( next ).toBe( 'simple-content-order-reset' );
+		// In the same box as "Save order", below it.
+		const sameBox = await reset.evaluate( ( button ) => button.closest( '.simple-content-order-sidebar' )?.contains( document.getElementById( 'simple-content-order-save' ) ) );
+		expect( sameBox ).toBe( true );
 		const saveBox = /** @type {{ x: number, y: number, width: number, height: number }} */ ( await saveButton( page ).boundingBox() );
 		const resetBox = /** @type {{ x: number, y: number, width: number, height: number }} */ ( await reset.boundingBox() );
-		expect( Math.abs( resetBox.y - saveBox.y ) ).toBeLessThan( 4 );
-		expect( resetBox.x ).toBeGreaterThan( saveBox.x + saveBox.width );
-		expect( resetBox.x - ( saveBox.x + saveBox.width ) ).toBeLessThan( 24 );
+		expect( resetBox.y ).toBeGreaterThan( saveBox.y + saveBox.height );
 	} );
 
 	test( 'reorders the list by publication date, newest first, then highest ID first, only in the page', async ( { page } ) => {

@@ -352,14 +352,14 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 			await expect( button ).toHaveAccessibleName( name );
 			await expect( button ).toHaveAttribute( 'title', name );
 			// Only the icon shows: the name is screen-reader text, clipped to a pixel.
-			await expect( button.locator( '.dashicons' ) ).toBeVisible();
+			await expect( button.locator( 'svg' ) ).toBeVisible();
 			const shown = await button.evaluate( ( item ) =>
 				Array.from( item.childNodes ).filter( ( node ) => {
 					if ( node.nodeType === Node.TEXT_NODE ) {
 						return ( node.textContent ?? '' ).trim() !== '';
 					}
 					const box = /** @type {HTMLElement} */ ( node ).getBoundingClientRect();
-					return ! /** @type {HTMLElement} */ ( node ).classList.contains( 'dashicons' ) && box.width > 1 && box.height > 1;
+					return 'svg' !== node.nodeName.toLowerCase() && box.width > 1 && box.height > 1;
 				} ).length
 			);
 			expect( shown ).toBe( 0 );
@@ -505,8 +505,8 @@ test.describe( 'Pagina Ordina: the move buttons', () => {
 		await drag( page, row( alpha ), row( bravo ), 'after', { handle: '.simple-content-order-item-id' } );
 		expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ bravo, alpha, charlie ] );
 
-		// By the empty space of the second line, next to the buttons.
-		await drag( page, row( charlie ), row( bravo ), 'before', { handle: '.simple-content-order-item-move', x: 'end' } );
+		// By the empty space of the second line, left of the buttons.
+		await drag( page, row( charlie ), row( bravo ), 'before', { handle: '.simple-content-order-item-move', x: 'start' } );
 		expect( ( await listedIds( page ) ).slice( 0, 3 ) ).toEqual( [ charlie, bravo, alpha ] );
 
 		// Not by a button nor by the Edit link.

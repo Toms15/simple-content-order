@@ -20,6 +20,8 @@ use function SimpleContentOrder\load_reorder_page;
 use function SimpleContentOrder\render_reorder_page;
 
 use const SimpleContentOrder\INITIALIZED_OPTION;
+use const SimpleContentOrder\MOVE_ICONS;
+use const SimpleContentOrder\PLUGIN_FILE;
 use const SimpleContentOrder\SETTINGS_OPTION;
 
 /**
@@ -538,6 +540,138 @@ class ReorderPageTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, preg_match( '#<li\b[^>]*\bdata-id="' . $post . '"[^>]*>#', $html, $row ) );
 		$this->assertStringContainsString( ' data-date="2024-07-01 10:00:00"', $row[0] );
+	}
+
+	/**
+	 * Each move button shows its Phosphor bold icon as inline SVG in the text
+	 * colour, hidden from screen readers, with its name and tooltip as before.
+	 */
+	public function test_move_buttons_show_phosphor_icons_as_inline_svg(): void {
+		$this->log_in( 'editor' );
+		$post = $this->create_post( 0 );
+
+		$xpath   = $this->dom( $this->render( 'sco_test_flat' ) );
+		$buttons = $xpath->query( '//li[@data-id="' . $post . '"]//div[@class="simple-content-order-item-move"]/button' );
+
+		$this->assertSame( 4, $buttons->length );
+		$this->assertSame( 0, $xpath->query( '//*[contains(@class, "dashicons")]' )->length );
+
+		$title = get_the_title( $post );
+		$names = array(
+			'top'    => 'Move “' . $title . '” to the top',
+			'up'     => 'Move “' . $title . '” up',
+			'down'   => 'Move “' . $title . '” down',
+			'bottom' => 'Move “' . $title . '” to the bottom',
+		);
+		foreach ( array_keys( $names ) as $index => $direction ) {
+			$button = $buttons->item( $index );
+			$this->assertStringContainsString( 'simple-content-order-move-' . $direction, $button->getAttribute( 'class' ) );
+			$this->assertSame( $names[ $direction ], $button->getAttribute( 'title' ) );
+			$this->assertSame( $names[ $direction ], trim( $xpath->query( './span[@class="screen-reader-text"]', $button )->item( 0 )->textContent ) );
+			$this->assertSame( 'disabled', $button->getAttribute( 'disabled' ) );
+
+			$svgs = $xpath->query( './*[local-name()="svg"]', $button );
+			$this->assertSame( 1, $svgs->length, $direction );
+			$svg = $svgs->item( 0 );
+			$this->assertSame( 'currentColor', $svg->getAttribute( 'fill' ) );
+			$this->assertSame( 'true', $svg->getAttribute( 'aria-hidden' ) );
+			// The HTML parser lowercases attribute names.
+			$this->assertSame( '0 0 256 256', $svg->getAttribute( 'viewbox' ) );
+			$this->assertSame( MOVE_ICONS[ $direction ], $xpath->query( './*[local-name()="path"]', $svg )->item( 0 )->getAttribute( 'd' ) );
+		}
+
+		// The four Phosphor bold v2 icons: arrow-line-up, caret-up, caret-down, arrow-line-down.
+		$this->assertSame(
+			array(
+				'top'    => 'M208.49,143.51a12,12,0,0,1-17,17L140,109V224a12,12,0,0,1-24,0V109L64.49,160.49a12,12,0,0,1-17-17l72-72a12,12,0,0,1,17,0ZM216,28H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z',
+				'up'     => 'M216.49,168.49a12,12,0,0,1-17,0L128,97,56.49,168.49a12,12,0,0,1-17-17l80-80a12,12,0,0,1,17,0l80,80A12,12,0,0,1,216.49,168.49Z',
+				'down'   => 'M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z',
+				'bottom' => 'M47.51,112.49a12,12,0,0,1,17-17L116,147V32a12,12,0,0,1,24,0V147l51.51-51.52a12,12,0,0,1,17,17l-72,72a12,12,0,0,1-17,0ZM216,204H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z',
+			),
+			MOVE_ICONS
+		);
+	}
+
+	/**
+	 * The icons ship as the four SVG in the PHP: no icon font, no image file, and
+	 * the readme credits Phosphor and its MIT license.
+	 */
+	public function test_icons_need_no_asset_and_are_credited_in_the_readme(): void {
+		$root = dirname( PLUGIN_FILE );
+		$css  = (string) file_get_contents( $root . '/assets/css/reorder.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file read in a test.
+
+		$this->assertStringNotContainsString( '@font-face', $css );
+		$this->assertStringNotContainsString( 'url(', $css );
+		$this->assertStringNotContainsString( 'dashicons', $css );
+		// No icon or font file anywhere under assets/.
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root . '/assets', \FilesystemIterator::SKIP_DOTS ) );
+		$found = array();
+		foreach ( $files as $file ) {
+			if ( in_array( strtolower( $file->getExtension() ), array( 'svg', 'woff', 'woff2', 'ttf', 'eot', 'otf' ), true ) ) {
+				$found[] = $file->getPathname();
+			}
+		}
+		$this->assertSame( array(), $found );
+
+		$readme = (string) file_get_contents( $root . '/readme.txt' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file read in a test.
+		$this->assertMatchesRegularExpression( '/Phosphor Icons.*MIT license.*Copyright \\(c\\) 2023 Phosphor Icons/', $readme );
+		$this->assertStringContainsString( 'https://github.com/phosphor-icons/core/blob/main/LICENSE', $readme );
+	}
+
+	/**
+	 * Next to the list, a box titled "Order" holds "Save order" with its spinner,
+	 * then "Reset order" apart, text only; the notice sits outside it, before the list.
+	 */
+	public function test_sidebar_holds_the_actions_and_the_notice_sits_above_the_list(): void {
+		$this->log_in( 'editor' );
+		$this->create_post( 0 );
+
+		$xpath = $this->dom( $this->render( 'sco_test_flat' ) );
+
+		// The instructions stay right under the title.
+		$this->assertSame( 'description', $xpath->query( '//h1[@id="simple-content-order-title"]/following-sibling::*[1]' )->item( 0 )->getAttribute( 'class' ) );
+
+		$sidebar = $xpath->query( '//div[contains(concat(" ", @class, " "), " simple-content-order-sidebar ")]' );
+		$this->assertSame( 1, $sidebar->length );
+		$sidebar = $sidebar->item( 0 );
+		$this->assertStringContainsString( 'postbox', $sidebar->getAttribute( 'class' ) );
+		$this->assertSame( 'Order', trim( $xpath->query( './h2', $sidebar )->item( 0 )->textContent ) );
+
+		$save = $xpath->query( './/div[@class="simple-content-order-save-action"]/*', $sidebar );
+		$this->assertSame( 2, $save->length );
+		$this->assertSame( 'simple-content-order-save', $save->item( 0 )->getAttribute( 'id' ) );
+		$this->assertSame( 'button button-primary', $save->item( 0 )->getAttribute( 'class' ) );
+		$this->assertSame( 'spinner', $save->item( 1 )->getAttribute( 'class' ) );
+
+		$reset = $xpath->query( './/div[@class="simple-content-order-reset-action"]/button', $sidebar );
+		$this->assertSame( 1, $reset->length );
+		$this->assertSame( 'simple-content-order-reset', $reset->item( 0 )->getAttribute( 'id' ) );
+		$this->assertStringNotContainsString( 'button-primary', $reset->item( 0 )->getAttribute( 'class' ) );
+
+		// Text only.
+		$this->assertSame( 0, $xpath->query( './/*[local-name()="svg" or local-name()="img" or contains(@class, "dashicons")]', $sidebar )->length );
+
+		// The notice: not in the sidebar, before the list, hidden until there is a message.
+		$notice = $xpath->query( '//*[@id="simple-content-order-notice"]' )->item( 0 );
+		$this->assertSame( 0, $xpath->query( './/*[@id="simple-content-order-notice"]', $sidebar )->length );
+		$this->assertSame( 1, $xpath->query( 'following::ol[@id="simple-content-order-list"]', $notice )->length );
+		$this->assertTrue( $notice->hasAttribute( 'hidden' ) );
+	}
+
+	/**
+	 * Parses the HTML of a page for XPath queries.
+	 *
+	 * @param string $html HTML fragment.
+	 * @return \DOMXPath
+	 */
+	private function dom( string $html ): \DOMXPath {
+		$document = new \DOMDocument();
+		$previous = libxml_use_internal_errors( true );
+		$document->loadHTML( '<?xml encoding="UTF-8"><body>' . $html . '</body>' );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous );
+
+		return new \DOMXPath( $document );
 	}
 
 	/**

@@ -14,6 +14,10 @@ Set a manual order for posts and custom post types.
 
 Simple Content Order lets you decide by hand the sequence of the content of one or more post types and shows the content in that order.
 
+= Credits =
+
+The arrow icons of the Reorder screen are from [Phosphor Icons](https://phosphoricons.com/) (version 2, bold weight), released under the [MIT license](https://github.com/phosphor-icons/core/blob/main/LICENSE): Copyright (c) 2023 Phosphor Icons.
+
 == Frequently Asked Questions ==
 
 = Which queries follow the manual order? =
@@ -47,6 +51,7 @@ Deactivating removes nothing: activate the plugin again and everything is as you
 == Changelog ==
 
 = Unreleased =
+* The Reorder screen has a new look: each post is a card of its own, with lighter arrow icons on the right, and "Save order" and "Reset order" sit in a sidebar that stays in view.
 * Posts created while a post type is not sortable (taken out of the settings, or the plugin deactivated) go to the top of the manual order when it is sortable again. Such periods before this version were not recorded: the posts created during them stay where they are.
 
 = 0.1.0 =

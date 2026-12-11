@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for the browser openers: logs the URL, opens nothing.
+printf '%s\n' "$*" >> "$FAKE_STATE/opened.log"

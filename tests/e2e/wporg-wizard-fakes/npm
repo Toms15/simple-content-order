@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for npm: "npm run --silent zip" writes the zip.
+printf '%s\n' "$*" >> "$FAKE_STATE/npm.log"
+mkdir -p build && echo zip > build/sortline.zip

@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Stand-in for gh in tests/e2e/wporg-wizard.spec.js. It answers with JSON
+# shaped like the GitHub API's and, like gh, applies the --jq filter to it
+# (with jq), so the wizard's filters run on realistic data. Its state lives in
+# $FAKE_STATE: flags, env.json (the wordpress-org environment), policies.json
+# (its deployment rules, else the policy flag), ruleset-7.json,
+# the secrets it was given; every call is logged to gh.log.
+set -u
+s="$FAKE_STATE"
+printf '%s\n' "$*" >> "$s/gh.log"
+has() { [[ -e "$s/$1" ]]; }
+
+filter=""
+args=()
+while (( $# )); do
+	case "$1" in
+		--jq) filter="$2"; shift 2 ;;
+		--paginate) shift ;;
+		*) args+=("$1"); shift ;;
+	esac
+done
+set -- "${args[@]}"
+
+# reply prints its standard input through the --jq filter, if any.
+reply() { if [[ -n "$filter" ]]; then jq -r "$filter"; else cat; fi; }
+
+repo="repos/Toms15/sortline"
+case "$*" in
+	"auth status") ;;
+	"api user") echo '{"id":4242,"login":"toms15"}' | reply ;;
+
+	"api -X PUT $repo/environments/wordpress-org --input -")
+		tee "$s/env-put.json" | jq '{
+			name: "wordpress-org",
+			deployment_branch_policy,
+			protection_rules: (
+				(if (.reviewers // []) | length > 0
+					then [{type: "required_reviewers", prevent_self_review, reviewers: [.reviewers[] | {type, reviewer: {id, login: "user\(.id)"}}]}]
+					else [] end)
+				+ (if (.wait_timer // 0) > 0 then [{type: "wait_timer", wait_timer}] else [] end)
+				+ [{type: "branch_policy"}]
+			)
+		}' > "$s/env.json" ;;
+	"api $repo/environments/wordpress-org")
+		[[ -f "$s/env.json" ]] || { echo 'HTTP 404: Not Found' >&2; exit 1; }
+		reply < "$s/env.json" ;;
+
+	"api -X POST $repo/environments/wordpress-org/deployment-branch-policies -f name=*.*.* -f type=tag") touch "$s/policy" ;;
+	"api $repo/environments/wordpress-org/deployment-branch-policies")
+		if has policies.json; then
+			cat "$s/policies.json"
+		elif has policy; then
+			echo '{"total_count":1,"branch_policies":[{"id":1,"node_id":"x","name":"*.*.*","type":"tag"}]}'
+		else
+			echo '{"total_count":0,"branch_policies":[]}'
+		fi | reply ;;
+
+	"api -X POST $repo/rulesets --input -")
+		jq '. + {id: 7, source_type: "Repository", source: "Toms15/sortline"}' > "$s/ruleset-7.json" ;;
+	"api $repo/rulesets")
+		# A branch ruleset is always there; the tag ruleset once created.
+		{
+			echo '{"id":3,"name":"Main","target":"branch","source_type":"Repository","enforcement":"active"}'
+			has ruleset-7.json && jq '{id, name, target, source_type, enforcement}' "$s/ruleset-7.json"
+		} | jq -s . | reply ;;
+	"api $repo/rulesets/3")
+		echo '{"id":3,"name":"Main","target":"branch","enforcement":"active",
+			"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
+			"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}' | reply ;;
+	"api $repo/rulesets/7") reply < "$s/ruleset-7.json" ;;
+
+	"api $repo/commits/"*"/pulls")
+		sha="${2#*/commits/}"; sha="${sha%/pulls}"
+		jq -n --arg sha "$sha" '[
+			{number: 12, merged_at: null, merge_commit_sha: "0000000"},
+			{number: 58, merged_at: "2026-12-11T10:00:00Z", merge_commit_sha: $sha}
+		]' | reply ;;
+	"pr view 58 --repo Toms15/sortline --json headRefOid,statusCheckRollup")
+		head=$(git -C "$FAKE_ORIGIN" rev-parse refs/pull/58/head)
+		if has ci-red; then last="FAILURE"; else last="SUCCESS"; fi
+		jq -n --arg head "$head" --arg last "$last" '{
+			headRefOid: $head,
+			statusCheckRollup: [
+				{__typename: "CheckRun", name: "npm test", status: "COMPLETED", conclusion: "SUCCESS"},
+				{__typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SKIPPED"},
+				{__typename: "StatusContext", context: "legacy", state: "SUCCESS"},
+				{__typename: "CheckRun", name: "npm test (minimum WordPress)", status: "COMPLETED", conclusion: $last}
+			]
+		}' | reply ;;
+
+	"secret list --env wordpress-org --repo Toms15/sortline --json name")
+		{ for name in SVN_USERNAME SVN_PASSWORD; do has "secret-$name" && echo "{\"name\":\"$name\"}"; done; } | jq -s . | reply ;;
+	"secret set "*" --env wordpress-org --repo Toms15/sortline") cat > "$s/secret-$3" ;;
+
+	"workflow run deploy.yml --repo Toms15/sortline --ref main") touch "$s/dispatched" ;;
+	"run list --repo Toms15/sortline --workflow deploy.yml --event workflow_dispatch "*)
+		{
+			echo '{"databaseId":90,"headBranch":"main","status":"completed","conclusion":"failure"}'
+			has dispatched && echo '{"databaseId":101,"headBranch":"main","status":"completed","conclusion":"success"}'
+		} | jq -s . | reply ;;
+	"run list --repo Toms15/sortline --workflow deploy.yml --event push "*)
+		{
+			echo '{"databaseId":150,"headBranch":"0.9.0","status":"completed","conclusion":"success"}'
+			git -C "$FAKE_ORIGIN" rev-parse -q --verify refs/tags/1.0.0 > /dev/null \
+				&& echo '{"databaseId":201,"headBranch":"1.0.0","status":"in_progress","conclusion":""}'
+		} | jq -s . | reply ;;
+	"run watch "*" --repo Toms15/sortline --exit-status") ;;
+	*) echo "fake gh: unexpected: $*" >&2; exit 3 ;;
+esac

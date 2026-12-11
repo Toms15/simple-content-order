@@ -12,6 +12,9 @@ const KEYWORD = 'Qloopfixture';
 const DATE_ORDER = [ `${ KEYWORD } Alpha`, `${ KEYWORD } Charlie`, `${ KEYWORD } Bravo` ];
 const MANUAL_ORDER = [ `${ KEYWORD } Bravo`, `${ KEYWORD } Charlie`, `${ KEYWORD } Alpha` ];
 const LOOP_TITLES = '.wp-block-query .wp-block-post-title';
+// The help of the toggle, switched off and switched on.
+const HELP_OFF = 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.';
+const HELP_ON = 'The loop shows the content in the manual order set on the Reorder screen: the "Order by" setting is ignored.';
 
 /**
  * Returns the markup of a Query Loop block that lists post titles.
@@ -228,6 +231,30 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 		expect( await page.evaluate( () => window.wp.data.select( 'core/editor' ).isEditedPostDirty() ) ).toBe( false );
 	} );
 
+	test( 'says in its help that "Order by" is ignored only while it is on', async ( { page } ) => {
+		const id = await createLoopPage( {} );
+
+		await editQueryLoop( page, id );
+		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
+		await expect( toggle ).not.toBeChecked();
+		await expect( toggle ).toHaveAccessibleDescription( HELP_OFF );
+
+		await toggle.check();
+		await expect( toggle ).toHaveAccessibleDescription( HELP_ON );
+
+		await toggle.uncheck();
+		await expect( toggle ).toHaveAccessibleDescription( HELP_OFF );
+	} );
+
+	test( 'shows its "Order by is ignored" help on a loop saved with the manual order', async ( { page } ) => {
+		const id = await createLoopPage( { orderBy: 'manual' } );
+
+		await editQueryLoop( page, id );
+		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
+		await expect( toggle ).toBeChecked();
+		await expect( toggle ).toHaveAccessibleDescription( HELP_ON );
+	} );
+
 	test( 'switches off when another "Order by" option is picked', async ( { page } ) => {
 		const id = await createLoopPage( { orderBy: 'manual' } );
 
@@ -237,6 +264,7 @@ test.describe( 'Manual order toggle of the Query Loop block', () => {
 		await setQuery( page, { orderBy: 'title', order: 'asc' } );
 
 		await expect( toggle ).not.toBeChecked();
+		await expect( toggle ).toHaveAccessibleDescription( HELP_OFF );
 		await expect( previewTitles( page ) ).toHaveText( [ `${ KEYWORD } Alpha`, `${ KEYWORD } Bravo`, `${ KEYWORD } Charlie` ] );
 	} );
 } );

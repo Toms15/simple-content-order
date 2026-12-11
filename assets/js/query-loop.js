@@ -3,7 +3,8 @@
  *
  * Shown when the block does not inherit the query and its post type is
  * ordinabile. Switched on, it sets the block's orderBy to `manual`, in place
- * of the "Order by" setting; switched off, back to the default date order.
+ * of the "Order by" setting, and its help says that setting is ignored;
+ * switched off, back to the default date order.
  */
 ( function ( wp, settings ) {
 	const { addFilter } = wp.hooks;
@@ -97,7 +98,11 @@
 					el( ToggleControl, {
 						__nextHasNoMarginBottom: true,
 						label: __( 'Manual order', 'sortline' ),
-						help: __( 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.', 'sortline' ),
+						// Switched on, it says why the core "Order by" field, which keeps its
+						// own value, no longer applies.
+						help: enabled
+							? __( 'The loop shows the content in the manual order set on the Reorder screen: the "Order by" setting is ignored.', 'sortline' )
+							: __( 'Show the content in the manual order set on the Reorder screen, instead of the "Order by" setting.', 'sortline' ),
 						checked: enabled,
 						onChange: ( checked ) =>
 							setAttributes( { query: { ...query, orderBy: checked ? MANUAL : DEFAULT_ORDERBY } } ),

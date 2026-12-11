@@ -16,10 +16,21 @@ env:
   LEFTHOOK: 0
 
 jobs:
+  # The same suite twice: on the latest WordPress, as wp-env starts it locally
+  # (.wp-env.json pins no core), and on the minimum the plugin declares in the
+  # `Requires at least` header of sortline.php, read by bin/wp-min-version.mjs.
   test:
-    name: npm test
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wordpress: latest
+            name: npm test
+          - wordpress: minimum
+            name: npm test (minimum WordPress)
     steps:
       - uses: actions/checkout@v7
 
@@ -46,6 +57,13 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq subversion
 
+      - name: Use the minimum WordPress
+        # WP_ENV_CORE overrides the core of .wp-env.json for every later step.
+        if: matrix.wordpress == 'minimum'
+        run: |
+          core="$(node bin/wp-min-version.mjs --core)"
+          echo "WP_ENV_CORE=$core" >> "$GITHUB_ENV"
+
       - name: Run checks
         run: npm test
 
@@ -53,7 +71,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.wordpress }}
           path: |
             playwright-report/
             test-results/

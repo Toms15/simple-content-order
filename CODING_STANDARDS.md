@@ -19,11 +19,14 @@ Rules that every change to Sortline must follow. Reviewers apply them to every P
 
 ## CI
 
-`.github/workflows/test.yml` runs `npm test` on every pull request, cancelling a run its PR's next push supersedes. It does not run on pushes to `main`, which would repeat the PR's run, so it is the last check before `main`. No path is skipped, documentation included: the suite reads every tracked file (`readme.txt` through Plugin Check and PHPUnit, every file through `tests/e2e/build.spec.js`).
+`.github/workflows/test.yml` runs `npm test` on every pull request, cancelling a run its PR's next push supersedes. It runs it in two jobs: `npm test` on the latest WordPress, as wp-env starts it locally (`.wp-env.json` pins no `core`), and `npm test (minimum WordPress)` on the minimum the plugin declares. That job reads the version from the `Requires at least` header of `sortline.php` through `bin/wp-min-version.mjs` and passes it to wp-env as `WP_ENV_CORE`, so it follows the header when the minimum changes; `tests/e2e/wordpress-minimum.spec.js` checks that `sortline.php`, `readme.txt` and `phpcs.xml.dist` (`minimum_wp_version`) declare the same minimum. To run the suite on the minimum locally: `WP_ENV_CORE=$(node bin/wp-min-version.mjs --core) npm test`, then `npm run env:start` without the variable to go back to the latest. The minimum does not run cleanly on a database a newer WordPress has already upgraded (password hashes, default theme, `db_version`): reset it first with `WP_ENV_CORE=… npx wp-env clean development`, as CI starts from a fresh one. It does not run on pushes to `main`, which would repeat the PR's run, so it is the last check before `main`. No path is skipped, documentation included: the suite reads every tracked file (`readme.txt` through Plugin Check and PHPUnit, every file through `tests/e2e/build.spec.js`).
 
 ## PHP
 
-- Target PHP 8.1 and WordPress 6.5: no APIs newer than either (`PHPCompatibilityWP` and `minimum_wp_version` enforce this).
+- Target PHP 8.1 and WordPress 6.5: no APIs newer than either, in the plugin and in its tests. Each check covers part of it:
+  - `PHPCompatibilityWP` (PHPCS, static) flags PHP syntax and functions newer than PHP 8.1.
+  - `minimum_wp_version` (PHPCS, static) flags WordPress functions **deprecated** up to 6.5; it does not flag WordPress APIs **newer** than 6.5.
+  - The CI job on the minimum WordPress (see [CI](#ci)) runs the whole suite, PHP and JavaScript, on 6.5: it is what catches an API newer than the minimum.
 - Every PHP file that ships starts with `if ( ! defined( 'ABSPATH' ) ) { exit; }`.
 - Use type declarations for parameters and return values where WordPress callbacks allow it.
 

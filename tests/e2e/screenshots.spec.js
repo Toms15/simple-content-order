@@ -246,6 +246,18 @@ test.describe( 'WordPress.org screenshots', () => {
 	} );
 
 	test( 'screenshot 4: the Manual order toggle of the Query Loop block', async ( { page } ) => {
+		// WordPress.org shows the WordPress the plugin is tested up to, and the framing below
+		// scrolls to the Display panel of its Query Loop settings, which older versions do not
+		// have. On an older WordPress (the CI job on the minimum) it is skipped; the toggle
+		// itself is checked there by tests/e2e/query-loop.spec.js.
+		const home = await ( await page.request.get( '/' ) ).text();
+		const running = home.match( /<meta name="generator" content="WordPress ([\d.]+)"/ )?.[ 1 ];
+		expect( running ).toBeTruthy();
+		const readme = fs.readFileSync( path.join( ROOT, 'readme.txt' ), 'utf8' );
+		const testedUpTo = readme.match( /^Tested up to:[ \t]*(\S+)/m )?.[ 1 ];
+		const [ major, minor ] = String( running ).split( '.' ).map( Number );
+		const [ testedMajor, testedMinor ] = String( testedUpTo ).split( '.' ).map( Number );
+		test.skip( major * 100 + minor < testedMajor * 100 + testedMinor, `The WordPress.org screenshots frame WordPress ${ testedUpTo }, not ${ running }.` );
 		await page.goto( `/wp-admin/post.php?post=${ loopPage }&action=edit` );
 		await page.waitForFunction( () => window.wp?.data?.select( 'core/block-editor' ).getBlocks().length > 0 );
 		await page.evaluate( () => {

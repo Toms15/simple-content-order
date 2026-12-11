@@ -565,7 +565,11 @@ class PauseTest extends WP_UnitTestCase {
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", PAUSES_OPTION ) );
 		$this->assertNotNull( $row );
 		$this->assertSame( array(), maybe_unserialize( $row->option_value ) );
-		$this->assertContains( $row->autoload, wp_autoload_values_to_autoload() );
+
+		// Autoloaded: WordPress loads it with the other autoloaded options. Read through
+		// wp_load_alloptions(), since the stored autoload values differ across versions.
+		wp_cache_delete( 'alloptions', 'options' );
+		$this->assertArrayHasKey( PAUSES_OPTION, wp_load_alloptions() );
 	}
 
 	/**

@@ -246,6 +246,11 @@ test.describe( 'WordPress.org screenshots', () => {
 	} );
 
 	test( 'screenshot 4: the Manual order toggle of the Query Loop block', async ( { page } ) => {
+		// WordPress.org shows the latest WordPress, and the framing below scrolls to the
+		// Display panel of its Query Loop settings, which older versions do not have. The
+		// CI job on the minimum WordPress (WP_ENV_CORE) skips it; the toggle itself is
+		// checked there by tests/e2e/query-loop.spec.js.
+		test.skip( !! process.env.WP_ENV_CORE, 'The WordPress.org screenshots frame the latest WordPress.' );
 		await page.goto( `/wp-admin/post.php?post=${ loopPage }&action=edit` );
 		await page.waitForFunction( () => window.wp?.data?.select( 'core/block-editor' ).getBlocks().length > 0 );
 		await page.evaluate( () => {

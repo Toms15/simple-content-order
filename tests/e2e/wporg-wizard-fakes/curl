@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Stand-in for curl. The SVN repository exists once $FAKE_STATE/approved does;
+# with $FAKE_STATE/offline nothing can be reached. With -w it prints the HTTP
+# status, as curl does (000 when unreachable).
+for url; do :; done
+status=404
+body=""
+case "$url" in
+	*plugins.svn.wordpress.org/sortline/tags/*) ;;
+	*plugins.svn.wordpress.org/sortline/) [[ -e "$FAKE_STATE/approved" ]] && status=200 ;;
+	*api.wordpress.org/plugins/info/*) status=200; body='{"name":"Sortline","slug":"sortline","version":"1.0.0"}' ;;
+esac
+if [[ -e "$FAKE_STATE/offline" ]]; then
+	[[ "$*" == *http_code* ]] && printf '000'
+	exit 6
+fi
+if [[ "$*" == *http_code* ]]; then printf '%s' "$status"; exit 0; fi
+[[ "$status" == 200 ]] || exit 22
+printf '%s' "$body"

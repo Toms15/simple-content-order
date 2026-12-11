@@ -9,85 +9,22 @@ const { test, expect } = require( '@playwright/test' );
  * The WordPress.org submission and release wizard (bin/wporg-wizard.sh).
  *
  * It runs in a throwaway git repository whose origin is a local bare
- * repository, with stand-ins for gh, npm, curl and the browser openers first
- * on PATH: nothing reaches GitHub, WordPress.org or a browser. The stand-in gh
- * answers from flags it keeps in a folder, logs its arguments, and stores what
- * it reads on standard input for `secret set`, as GitHub would. Answers to
- * the prompts come on standard input, one per line.
+ * repository, with the stand-ins in tests/e2e/wporg-wizard-fakes (gh, npm,
+ * curl and the browser openers) first on PATH: nothing reaches GitHub,
+ * WordPress.org or a browser. The stand-in gh answers with JSON shaped like
+ * the GitHub API's through the --jq filter it is given, logs its arguments and
+ * stores what `secret set` reads on standard input, as GitHub would. Answers
+ * to the prompts come on standard input, one per line.
  */
 const ROOT = path.resolve( __dirname, '../..' );
 const WIZARD = path.join( ROOT, 'bin/wporg-wizard.sh' );
+const FAKES = path.join( __dirname, 'wporg-wizard-fakes' );
 const SECRET = 'svn-Pa55word-that-must-never-show';
 const STAGES = [ 'build', 'submit', 'approval', 'environment', 'secrets', 'dryrun', 'tag', 'verify' ];
+const COMMIT = [ '-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '-q' ];
 
-const FAKE_GH = String.raw`#!/usr/bin/env bash
-# Stand-in for gh: flags in $FAKE_STATE, arguments logged to $FAKE_STATE/gh.log.
-set -u
-s="$FAKE_STATE"
-printf '%s\n' "$*" >> "$s/gh.log"
-has() { [[ -e "$s/$1" ]]; }
-case "$*" in
-  "auth status") exit 0 ;;
-  "api user"*) echo 4242 ;;
-  "api -X PUT repos/"*"/environments/wordpress-org"*)
-    body=$(cat); touch "$s/env"; [[ "$body" == *reviewers* ]] && touch "$s/reviewers" ;;
-  "api -X POST repos/"*"/deployment-branch-policies"*) touch "$s/policy" ;;
-  "api repos/"*"/deployment-branch-policies"*) has policy && echo 'tag *.*.*' ;;
-  "api repos/"*"/environments/wordpress-org --jq .deployment_branch_policy"*) echo true ;;
-  "api repos/"*"/environments/wordpress-org --jq .protection_rules"*) has reviewers && echo required_reviewers ;;
-  "api repos/"*"/environments/wordpress-org") has env || exit 1 ;;
-  "api -X POST repos/"*"/rulesets"*) cat > /dev/null; touch "$s/ruleset" ;;
-  "api repos/"*"/rulesets --jq"*) has ruleset && echo 7 ;;
-  "api repos/"*"/rulesets/7"*) echo 7 ;;
-  "api repos/"*"/commits/"*"/pulls"*) echo 58 ;;
-  "pr view 58"*) echo green ;;
-  "secret list"*) if has secrets; then echo 2; else echo 0; fi ;;
-  "secret set "*)
-    name="$3"; cat > "$s/secret-$name"; touch "$s/secrets" ;;
-  "workflow run deploy.yml"*) touch "$s/dispatched" ;;
-  "run list"*"--event workflow_dispatch"*) has dispatched && echo '101 completed success' ;;
-  "run list"*"--event push"*)
-    git -C "$FAKE_ORIGIN" rev-parse -q --verify refs/tags/1.0.0 > /dev/null && echo '201 in_progress null' ;;
-  "run watch"*) exit 0 ;;
-  *) echo "fake gh: unexpected: $*" >&2; exit 3 ;;
-esac
-exit 0
-`;
-
-const FAKE_NPM = `#!/usr/bin/env bash
-# Stand-in for npm: "npm run --silent zip" writes the zip.
-printf '%s\\n' "$*" >> "$FAKE_STATE/npm.log"
-mkdir -p build && echo zip > build/sortline.zip
-`;
-
-const FAKE_CURL = `#!/usr/bin/env bash
-# Stand-in for curl: the SVN repository exists when $FAKE_STATE/approved does.
-url="\${@: -1}"
-case "$url" in
-  *plugins.svn.wordpress.org/sortline/tags/*) exit 22 ;;
-  *plugins.svn.wordpress.org/sortline/) [[ -e "$FAKE_STATE/approved" ]] || exit 22 ;;
-  *api.wordpress.org/plugins/info/*) printf '{"name":"Sortline","slug":"sortline","version":"1.0.0"}' ;;
-  *) exit 6 ;;
-esac
-`;
-
-const FAKE_OPEN = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$FAKE_STATE/opened.log"
-`;
-
-/** @type {{ dir: string, work: string, origin: string, state: string, bin: string }} */
+/** @type {{ dir: string, work: string, origin: string, state: string }} */
 let sandbox;
-
-/**
- * Writes an executable file.
- *
- * @param {string} file
- * @param {string} content
- */
-function writeExecutable( file, content ) {
-	fs.writeFileSync( file, content );
-	fs.chmodSync( file, 0o755 );
-}
 
 /**
  * Runs git in a directory.
@@ -101,17 +38,16 @@ function git( cwd, args ) {
 }
 
 /**
- * Makes the throwaway repository (main in sync with a bare origin), its
- * stand-in commands and an empty flags folder.
+ * Makes the throwaway repository (main in sync with a bare origin, merged by
+ * pull request #58 whose head is main), and an empty state folder for the
+ * stand-ins.
  */
 function makeSandbox() {
 	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'sortline-wporg-wizard-' ) );
 	const origin = path.join( dir, 'origin.git' );
 	const work = path.join( dir, 'work' );
 	const state = path.join( dir, 'fake' );
-	const bin = path.join( dir, 'bin' );
 	fs.mkdirSync( state );
-	fs.mkdirSync( bin );
 	fs.mkdirSync( path.join( work, 'bin' ), { recursive: true } );
 
 	for ( const file of [ 'sortline.php', 'readme.txt', 'bin/release-check.mjs' ] ) {
@@ -122,39 +58,55 @@ function makeSandbox() {
 	execFileSync( 'git', [ 'init', '-q', '--bare', '-b', 'main', origin ] );
 	git( work, [ 'init', '-q', '-b', 'main' ] );
 	git( work, [ 'add', '.' ] );
-	git( work, [ '-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'Release' ] );
+	git( work, [ ...COMMIT, '-m', 'Release' ] );
 	git( work, [ 'remote', 'add', 'origin', origin ] );
-	git( work, [ 'push', '-q', '-u', 'origin', 'main' ] );
+	git( work, [ 'push', '-q', '-u', 'origin', 'main', 'main:refs/pull/58/head' ] );
+	sandbox = { dir, work, origin, state };
+}
 
-	writeExecutable( path.join( bin, 'gh' ), FAKE_GH );
-	writeExecutable( path.join( bin, 'npm' ), FAKE_NPM );
-	writeExecutable( path.join( bin, 'curl' ), FAKE_CURL );
-	for ( const opener of [ 'open', 'xdg-open', 'wslview', 'explorer.exe' ] ) {
-		writeExecutable( path.join( bin, opener ), FAKE_OPEN );
-	}
-	sandbox = { dir, work, origin, state, bin };
+/**
+ * Creates a flag or a JSON file in the stand-ins' state folder.
+ *
+ * @param {string} name
+ * @param {string} content
+ */
+function fake( name, content = '' ) {
+	fs.writeFileSync( path.join( sandbox.state, name ), content );
+}
+
+/**
+ * Reads a file of the stand-ins' state folder.
+ *
+ * @param {string} name
+ * @return {string}
+ */
+function faked( name ) {
+	return fs.readFileSync( path.join( sandbox.state, name ), 'utf8' );
 }
 
 /**
  * Runs the wizard in the sandbox with the given answers.
  *
- * @param {string[]} answers One line of input each.
- * @param {string[]} args    Wizard arguments.
+ * @param {string[]}               answers  One line of input each.
+ * @param {string[]}               args     Wizard arguments.
+ * @param {string[]}               bashArgs Options for bash itself.
+ * @param {Record<string, string>} extraEnv More environment variables.
  * @return {{status: number|null, output: string}}
  */
-function wizard( answers, args = [] ) {
+function wizard( answers, args = [], bashArgs = [], extraEnv = {} ) {
 	const env = { ...process.env };
-	for ( const name of [ 'GITHUB_ACTIONS', 'SVN_USERNAME', 'SVN_PASSWORD', 'WPORG_WIZARD_STATE', 'GH_TOKEN', 'GITHUB_TOKEN' ] ) {
+	for ( const name of [ 'GITHUB_ACTIONS', 'SVN_USERNAME', 'SVN_PASSWORD', 'WPORG_WIZARD_STATE', 'GH_TOKEN', 'GITHUB_TOKEN', 'SHELLOPTS' ] ) {
 		delete env[ name ];
 	}
 	Object.assign( env, {
-		PATH: `${ sandbox.bin }:${ process.env.PATH }`,
+		PATH: `${ FAKES }:${ process.env.PATH }`,
 		FAKE_STATE: sandbox.state,
 		FAKE_ORIGIN: sandbox.origin,
 		WPORG_WIZARD_POLL: '0',
 		GIT_TERMINAL_PROMPT: '0',
+		...extraEnv,
 	} );
-	const result = spawnSync( 'bash', [ WIZARD, ...args ], {
+	const result = spawnSync( 'bash', [ ...bashArgs, WIZARD, ...args ], {
 		cwd: sandbox.work,
 		encoding: 'utf8',
 		env,
@@ -162,6 +114,15 @@ function wizard( answers, args = [] ) {
 		timeout: 60_000,
 	} );
 	return { status: result.status, output: `${ result.stdout }${ result.stderr }` };
+}
+
+/**
+ * Whether origin has the tag 1.0.0.
+ *
+ * @return {boolean}
+ */
+function tagPushed() {
+	return spawnSync( 'git', [ 'rev-parse', '-q', '--verify', 'refs/tags/1.0.0' ], { cwd: sandbox.origin } ).status === 0;
 }
 
 /**
@@ -204,7 +165,7 @@ test.describe( 'WordPress.org wizard', () => {
 		fs.rmSync( sandbox.dir, { recursive: true, force: true } );
 	} );
 
-	test( 'is valid bash, and passes ShellCheck where it is installed', () => {
+	test( 'is valid bash, and passes ShellCheck where it is installed, with its test stand-ins', () => {
 		const syntax = spawnSync( 'bash', [ '-n', WIZARD ], { encoding: 'utf8' } );
 		expect( syntax.stderr ).toBe( '' );
 		expect( syntax.status ).toBe( 0 );
@@ -212,7 +173,8 @@ test.describe( 'WordPress.org wizard', () => {
 		const shellcheck = spawnSync( 'shellcheck', [ '--version' ], { encoding: 'utf8' } );
 		// The GitHub runners ship ShellCheck: in CI it must run, not be skipped.
 		test.skip( shellcheck.error !== undefined && ! process.env.CI, 'ShellCheck is not installed here (CI has it).' );
-		const lint = spawnSync( 'shellcheck', [ '-s', 'bash', WIZARD ], { encoding: 'utf8' } );
+		const fakes = [ 'gh', 'npm', 'curl', 'open' ].map( ( name ) => path.join( FAKES, name ) );
+		const lint = spawnSync( 'shellcheck', [ '-s', 'bash', WIZARD, ...fakes ], { encoding: 'utf8' } );
 		expect( lint.stdout ).toBe( '' );
 		expect( lint.status ).toBe( 0 );
 	} );
@@ -221,13 +183,13 @@ test.describe( 'WordPress.org wizard', () => {
 		const first = wizard( FIRST_RUN );
 		expect( first.output ).toContain( 'Stage 1/8 · Build the zip' );
 		expect( first.output ).toContain( 'built build/sortline.zip' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'npm.log' ), 'utf8' ) ).toBe( 'run --silent zip\n' );
+		expect( faked( 'npm.log' ) ).toBe( 'run --silent zip\n' );
 
 		// The submission names the slug to request and opens the form.
 		expect( first.output ).toContain( 'Slug to request:   sortline' );
 		expect( first.output ).toContain( 'Please assign this plugin the slug "sortline"' );
 		expect( first.output ).toContain( 'Drag and drop manual order for posts and custom post types' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'opened.log' ), 'utf8' ) ).toContain( 'https://wordpress.org/plugins/developers/add/' );
+		expect( faked( 'opened.log' ) ).toContain( 'https://wordpress.org/plugins/developers/add/' );
 
 		// Not approved yet: it stops at stage 3 without failing, stage 3 not done.
 		expect( first.output ).toContain( 'Stage 3/8 · Wait for the approval' );
@@ -235,7 +197,7 @@ test.describe( 'WordPress.org wizard', () => {
 		expect( first.status ).toBe( 0 );
 		expect( progress() ).toEqual( [ 'build 1.0.0', 'submit 1.0.0' ] );
 
-		fs.writeFileSync( path.join( sandbox.state, 'approved' ), '' );
+		fake( 'approved' );
 		const second = wizard( SECOND_RUN );
 		expect( second.output ).toContain( 'Resume from stage 3/8 · Wait for the approval?' );
 		expect( second.output ).not.toContain( 'Stage 1/8' );
@@ -244,7 +206,7 @@ test.describe( 'WordPress.org wizard', () => {
 		expect( second.status ).toBe( 0 );
 
 		// The environment allows only version tags, and a ruleset guards them.
-		const gh = fs.readFileSync( path.join( sandbox.state, 'gh.log' ), 'utf8' );
+		const gh = faked( 'gh.log' );
 		expect( gh ).toContain( 'api -X PUT repos/Toms15/sortline/environments/wordpress-org' );
 		expect( gh ).toContain( 'api -X POST repos/Toms15/sortline/environments/wordpress-org/deployment-branch-policies -f name=*.*.* -f type=tag' );
 		expect( gh ).toContain( 'api -X POST repos/Toms15/sortline/rulesets' );
@@ -253,8 +215,15 @@ test.describe( 'WordPress.org wizard', () => {
 		// The secrets go to the environment through standard input.
 		expect( gh ).toContain( 'secret set SVN_USERNAME --env wordpress-org --repo Toms15/sortline' );
 		expect( gh ).toContain( 'secret set SVN_PASSWORD --env wordpress-org --repo Toms15/sortline' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'secret-SVN_USERNAME' ), 'utf8' ) ).toBe( 'toms15' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'secret-SVN_PASSWORD' ), 'utf8' ) ).toBe( SECRET );
+		expect( faked( 'secret-SVN_USERNAME' ) ).toBe( 'toms15' );
+		expect( faked( 'secret-SVN_PASSWORD' ) ).toBe( SECRET );
+
+		// Before the tag: the ruleset the wizard created is recognised in its
+		// API form, and CI passed on the pull request whose files main holds.
+		expect( second.output ).toContain( 'the release is protected by a tag ruleset or a required reviewer' );
+		expect( second.output ).toContain( 'SVN_USERNAME and SVN_PASSWORD are set' );
+		expect( second.output ).toContain( 'CI passed on pull request #58, merged as this commit' );
+		expect( second.output ).toContain( 'main holds exactly the files CI tested on pull request #58' );
 
 		// The dry run, then the tag on origin and its deploy, then the page.
 		expect( gh ).toContain( 'workflow run deploy.yml --repo Toms15/sortline --ref main' );
@@ -262,19 +231,19 @@ test.describe( 'WordPress.org wizard', () => {
 		expect( git( sandbox.origin, [ 'rev-parse', '1.0.0^{commit}' ] ) ).toBe( git( sandbox.work, [ 'rev-parse', 'HEAD' ] ) );
 		expect( gh ).toContain( 'run watch 201' );
 		expect( second.output ).toContain( 'WordPress.org serves sortline 1.0.0' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'opened.log' ), 'utf8' ) ).toContain( 'https://wordpress.org/plugins/sortline/' );
+		expect( faked( 'opened.log' ) ).toContain( 'https://wordpress.org/plugins/sortline/' );
 
 		expect( progress() ).toEqual( STAGES.map( ( stage ) => `${ stage } 1.0.0` ) );
 	} );
 
 	test( 'never prints the SVN password, passes it as an argument or writes it to the repository', () => {
 		wizard( FIRST_RUN );
-		fs.writeFileSync( path.join( sandbox.state, 'approved' ), '' );
+		fake( 'approved' );
 		const { output, status } = wizard( SECOND_RUN );
 		expect( status ).toBe( 0 );
 
 		expect( output ).not.toContain( SECRET );
-		expect( fs.readFileSync( path.join( sandbox.state, 'gh.log' ), 'utf8' ) ).not.toContain( SECRET );
+		expect( faked( 'gh.log' ) ).not.toContain( SECRET );
 		// Neither the working tree nor .git (the saved progress included) holds it.
 		for ( const file of allFiles( sandbox.work ) ) {
 			expect( fs.readFileSync( file ).includes( SECRET ), file ).toBe( false );
@@ -284,7 +253,7 @@ test.describe( 'WordPress.org wizard', () => {
 
 	test( 'sets no secret when the owner declines, and prints none', () => {
 		wizard( FIRST_RUN );
-		fs.writeFileSync( path.join( sandbox.state, 'approved' ), '' );
+		fake( 'approved' );
 		// Resume, run 3, run 4 with the environment, rule and ruleset, run 5 and say no.
 		const { output, status } = wizard( [ 'y', '', '', 'y', 'y', 'y', 'n', '', '', SECRET, 'n' ] );
 		expect( status ).toBe( 1 );
@@ -297,7 +266,7 @@ test.describe( 'WordPress.org wizard', () => {
 
 	test( 'needs a tag ruleset or a required reviewer before the release', () => {
 		wizard( FIRST_RUN );
-		fs.writeFileSync( path.join( sandbox.state, 'approved' ), '' );
+		fake( 'approved' );
 		// Resume, run 3, run 4 with the environment and rule, no ruleset, no reviewer.
 		const refused = wizard( [ 'y', '', '', 'y', 'y', 'n', 'n' ] );
 		expect( refused.status ).toBe( 1 );
@@ -308,6 +277,149 @@ test.describe( 'WordPress.org wizard', () => {
 		const accepted = wizard( [ 'y', '', 'n', 'y', 'q' ] );
 		expect( accepted.output ).toContain( 'added you as required reviewer' );
 		expect( progress() ).toContain( 'environment 1.0.0' );
+	} );
+
+	test( 'refuses to run under xtrace, which would print the SVN password', () => {
+		for ( const [ bashArgs, env ] of /** @type {[string[], Record<string, string>][]} */ ( [
+			[ [ '-x' ], {} ],
+			[ [], { SHELLOPTS: 'xtrace' } ],
+		] ) ) {
+			fs.rmSync( path.join( sandbox.work, '.git/wporg-wizard-state' ), { force: true } );
+			const answers = [ ...FIRST_RUN, ...SECOND_RUN ];
+			fake( 'approved' );
+			const { status, output } = wizard( answers, [], bashArgs, env );
+			expect( status ).toBe( 1 );
+			expect( output ).toContain( 'does not run with xtrace' );
+			expect( output ).not.toContain( SECRET );
+			expect( fs.existsSync( path.join( sandbox.state, 'gh.log' ) ) ).toBe( false );
+			expect( progress() ).toEqual( [] );
+		}
+	} );
+
+	test( 'checks approval, protection and secrets before pushing the tag, even when their stages were skipped', () => {
+		// Run 1 and 2, skip 3 to 6, run 7.
+		const unapproved = wizard( [ '', '', '', 'y', 's', 's', 's', 's', '' ] );
+		expect( unapproved.status ).toBe( 1 );
+		expect( unapproved.output ).toContain( "the plugin isn't approved (stage 3)" );
+
+		fake( 'approved' );
+		// Resume at 3: skip 3 to 6, run 7.
+		const unprotected = wizard( [ 'y', 's', 's', 's', 's', '' ] );
+		expect( unprotected.output ).toContain( 'complete stage 4 first' );
+
+		// The environment and its tag rule, but neither ruleset nor reviewer.
+		fake( 'env.json', JSON.stringify( { name: 'wordpress-org', deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, protection_rules: [] } ) );
+		fake( 'policy' );
+		expect( wizard( [ 'y', 's', 's', 's', 's', '' ] ).output ).toContain( 'neither a tag ruleset nor a required reviewer protects the release' );
+
+		// Protected, but only one SVN secret.
+		fake( 'ruleset-7.json', JSON.stringify( { id: 7, name: 'Release tags', target: 'tag', enforcement: 'active', conditions: { ref_name: { include: [ 'refs/tags/*.*.*' ], exclude: [] } }, rules: [ { type: 'creation' } ] } ) );
+		fake( 'secret-SVN_USERNAME', 'toms15' );
+		const noPassword = wizard( [ 'y', 's', 's', 's', 's', '' ] );
+		expect( noPassword.output ).toContain( "SVN_USERNAME and SVN_PASSWORD aren't both set on wordpress-org: complete stage 5 first" );
+
+		expect( tagPushed() ).toBe( false );
+		expect( faked( 'gh.log' ) ).not.toContain( 'run watch' );
+	} );
+
+	test( 'recognises only a tag ruleset that restricts creating version tags', () => {
+		fake( 'approved' );
+		fake( 'env.json', JSON.stringify( { name: 'wordpress-org', deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, protection_rules: [] } ) );
+		fake( 'policy' );
+		fake( 'secret-SVN_USERNAME', 'toms15' );
+		fake( 'secret-SVN_PASSWORD', 'x' );
+		const ruleset = { id: 7, name: 'Tags', target: 'tag', enforcement: 'active', conditions: { ref_name: { include: [ 'refs/tags/v*' ], exclude: [] } }, rules: [ { type: 'creation' } ] };
+
+		// Another pattern, or no creation rule, or disabled: not a protection.
+		for ( const variant of [
+			ruleset,
+			{ ...ruleset, conditions: { ref_name: { include: [ 'refs/tags/*.*.*' ], exclude: [] } }, rules: [ { type: 'deletion' } ] },
+			{ ...ruleset, conditions: { ref_name: { include: [ '~ALL' ], exclude: [] } }, enforcement: 'disabled' },
+		] ) {
+			fake( 'ruleset-7.json', JSON.stringify( variant ) );
+			expect( wizard( [ 's', 's', 's', 's', 's', 's', '' ] ).output ).toContain( 'neither a tag ruleset nor a required reviewer' );
+		}
+
+		// Every tag counts too.
+		fake( 'ruleset-7.json', JSON.stringify( { ...ruleset, conditions: { ref_name: { include: [ '~ALL' ], exclude: [] } } } ) );
+		const all = wizard( [ 's', 's', 's', 's', 's', 's', '', 'n' ] );
+		expect( all.output ).toContain( 'the release is protected by a tag ruleset or a required reviewer' );
+		expect( tagPushed() ).toBe( false );
+	} );
+
+	test( 'warns before releasing files CI never tested together', () => {
+		// The pull request's head differs from main: main moved on while it was open.
+		git( sandbox.work, [ 'switch', '-q', '-c', 'pr' ] );
+		fs.writeFileSync( path.join( sandbox.work, 'pr.txt' ), 'change\n' );
+		git( sandbox.work, [ 'add', 'pr.txt' ] );
+		git( sandbox.work, [ ...COMMIT, '-m', 'PR head' ] );
+		git( sandbox.work, [ 'push', '-q', '-f', 'origin', 'pr:refs/pull/58/head' ] );
+		git( sandbox.work, [ 'switch', '-q', 'main' ] );
+
+		wizard( FIRST_RUN );
+		fake( 'approved' );
+		// Through stage 7, then no to releasing anyway.
+		const declined = wizard( [ ...SECOND_RUN.slice( 0, 14 ), 'n' ] );
+		expect( declined.status ).toBe( 1 );
+		expect( declined.output ).toContain( "main's files differ from those CI tested on pull request #58" );
+		expect( tagPushed() ).toBe( false );
+
+		// The owner may still release, knowingly: resume at 7.
+		const accepted = wizard( [ 'y', '', 'y', 'y', '', 'y' ] );
+		expect( accepted.status ).toBe( 0 );
+		expect( tagPushed() ).toBe( true );
+	} );
+
+	test( 'does not tag when a CI check of the pull request failed', () => {
+		fake( 'ci-red' );
+		wizard( FIRST_RUN );
+		fake( 'approved' );
+		const red = wizard( [ ...SECOND_RUN.slice( 0, 14 ) ] );
+		expect( red.status ).toBe( 1 );
+		expect( red.output ).toContain( 'CI on pull request #58 did not pass' );
+		expect( tagPushed() ).toBe( false );
+	} );
+
+	test( 'pushes the tag without running the pre-push hook', () => {
+		const hook = path.join( sandbox.work, '.git/hooks/pre-push' );
+		fs.writeFileSync( hook, '#!/usr/bin/env bash\n[ "$LEFTHOOK" = 0 ] || { echo "pre-push ran" >&2; exit 1; }\n' );
+		fs.chmodSync( hook, 0o755 );
+		wizard( FIRST_RUN );
+		fake( 'approved' );
+		const { status, output } = wizard( SECOND_RUN );
+		expect( output ).not.toContain( 'pre-push ran' );
+		expect( status ).toBe( 0 );
+		expect( tagPushed() ).toBe( true );
+	} );
+
+	test( 'tells an unreachable WordPress.org apart from a pending review', () => {
+		wizard( [ '', '', '', 'y', 'q' ] );
+		fake( 'offline' );
+		const offline = wizard( [ 'y', '' ] );
+		expect( offline.status ).toBe( 1 );
+		expect( offline.output ).toContain( "couldn't reach https://plugins.svn.wordpress.org/sortline (HTTP 000)" );
+		expect( offline.output ).not.toContain( 'Not approved yet' );
+		expect( progress() ).not.toContain( 'approval 1.0.0' );
+	} );
+
+	test( 'keeps the wait timer and the tag-only policy when it adds the reviewer', () => {
+		wizard( FIRST_RUN );
+		fake( 'approved' );
+		fake( 'env.json', JSON.stringify( {
+			name: 'wordpress-org',
+			deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+			protection_rules: [ { type: 'wait_timer', wait_timer: 5 }, { type: 'branch_policy' } ],
+		} ) );
+		fake( 'policy' );
+		// Resume, run 3, run 4: no ruleset, yes reviewer; quit at 5.
+		const { output } = wizard( [ 'y', '', '', 'n', 'y', 'q' ] );
+		expect( output ).toContain( 'added you as required reviewer' );
+		expect( JSON.parse( faked( 'env-put.json' ) ) ).toEqual( {
+			reviewers: [ { type: 'User', id: 4242 } ],
+			wait_timer: 5,
+			prevent_self_review: false,
+			deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+		} );
 	} );
 
 	test( 'lets every stage be skipped, repeated or left, and keeps the progress', () => {
@@ -325,12 +437,12 @@ test.describe( 'WordPress.org wizard', () => {
 		const repeated = wizard( [ 'n', '1', 'r', 'q' ] );
 		expect( repeated.output ).toContain( 'Start from which stage?' );
 		expect( repeated.output ).toContain( 'done already.' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'npm.log' ), 'utf8' ) ).toBe( 'run --silent zip\nrun --silent zip\n' );
+		expect( faked( 'npm.log' ) ).toBe( 'run --silent zip\nrun --silent zip\n' );
 
 		// A done stage is skipped on Enter.
 		const passed = wizard( [ 'n', '1', '', 'q' ] );
 		expect( passed.output ).toContain( 'Skipped.' );
-		expect( fs.readFileSync( path.join( sandbox.state, 'npm.log' ), 'utf8' ).split( '\n' ).filter( Boolean ) ).toHaveLength( 2 );
+		expect( faked( 'npm.log' ).split( '\n' ).filter( Boolean ) ).toHaveLength( 2 );
 
 		// status lists it, reset forgets it.
 		const status = wizard( [], [ 'status' ] );

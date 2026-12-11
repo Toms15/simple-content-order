@@ -25,6 +25,12 @@
 
 set -euo pipefail
 
+# xtrace (bash -x, SHELLOPTS=xtrace) would echo every command with its values,
+# the SVN password included: refuse to run under it.
+case $- in
+	*x*) set +x; printf '  ⚠ The wizard does not run with xtrace (bash -x): it would print the SVN password.\n' >&2; exit 1 ;;
+esac
+
 # ──────────────────────────────────────────────────────────────────────────
 # Output and prompts
 # ──────────────────────────────────────────────────────────────────────────
@@ -51,8 +57,9 @@ warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 ok()   { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1"; }
 
 # fail "msg" stops the wizard with an error. The stage it stops in stays not
-# done, so the next run resumes there.
-fail() { printf '\n'; warn "$1"; printf '\n'; exit 1; }
+# done, so the next run resumes there. It writes to stderr, so a fail inside
+# $(…) still reaches the owner, and set -e then stops the wizard.
+fail() { { printf '\n'; warn "$1"; printf '\n'; } >&2; exit 1; }
 
 # need CMD fails unless CMD is installed.
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is required: install it and re-run."; }
@@ -184,6 +191,37 @@ short_description() { awk 'NR > 1 && /^$/ { seen = 1; next } seen && NF { print;
 # plugin_version prints the Version header of sortline.php.
 plugin_version() { sed -n 's/^[ *]*Version:[[:space:]]*//p' sortline.php | head -n 1 | tr -d '[:space:]'; }
 
+# http_status URL prints the HTTP status of a HEAD request to URL, or 000
+# when the server can't be reached.
+http_status() {
+	local code
+	code=$(curl -s -o /dev/null -I -w '%{http_code}' "$1") || true
+	printf '%s' "${code:-000}"
+}
+
+# svn_status prints "approved", "pending" (no SVN repository yet) or fails
+# when WordPress.org can't be reached.
+svn_status() {
+	local code
+	code=$(http_status "$SVN_URL/")
+	case "$code" in
+		200) printf 'approved' ;;
+		404) printf 'pending' ;;
+		*) fail "couldn't reach $SVN_URL (HTTP $code): check your network and re-run." ;;
+	esac
+}
+
+# require_tag_free fails unless tags/VERSION is missing from the SVN repository.
+require_tag_free() {
+	local code
+	code=$(http_status "$SVN_URL/tags/$VERSION/")
+	case "$code" in
+		404) ok "tags/$VERSION is free" ;;
+		200) fail "tags/$VERSION already exists on WordPress.org: bump the version (README, Release) first." ;;
+		*) fail "couldn't reach $SVN_URL/tags/$VERSION/ (HTTP $code): check your network and re-run." ;;
+	esac
+}
+
 # remote_tag_sha prints the commit tag VERSION points at on origin, or nothing.
 remote_tag_sha() {
 	git ls-remote --tags origin \
@@ -239,25 +277,40 @@ follow_run() {
 }
 
 # require_pr_ci_green fails unless SHA is the merge of a pull request whose
-# checks all passed. CI runs on pull requests only (.github/workflows/test.yml),
-# never on main, so the pull request's run is the one that counts.
+# checks all passed and whose files are exactly SHA's. CI runs on pull
+# requests only (.github/workflows/test.yml), never on main, so the pull
+# request's run is the one that counts; and main has no rule that a pull
+# request be up to date before merging, so a merge can join changes that CI
+# never ran together: then the trees differ, and the owner decides.
 require_pr_ci_green() {
-	local pr checks
+	local pr result head checks
 	pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
 		--jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\")] | first | .number // empty") \
 		|| fail "couldn't read the pull requests of $SHA: check 'gh auth status' and re-run."
 	[[ -n "$pr" ]] || fail "main is at $SHA, which no merged pull request produced: CI runs only on pull requests, so release a commit that a pull request merged."
-	checks=$(gh pr view "$pr" --repo "$REPO" --json statusCheckRollup \
-		--jq '[.statusCheckRollup[] | (.conclusion // .state // "PENDING") | ascii_upcase]
+	result=$(gh pr view "$pr" --repo "$REPO" --json headRefOid,statusCheckRollup \
+		--jq '.headRefOid + " " + ([.statusCheckRollup[] | (.conclusion // .state // "PENDING") | ascii_upcase]
 			| if length == 0 then "none"
 			  elif all(. == "SUCCESS" or . == "SKIPPED" or . == "NEUTRAL") then "green"
-			  else "red" end') \
+			  else "red" end)') \
 		|| fail "couldn't read the checks of pull request #$pr: check 'gh auth status' and re-run."
+	read -r head checks <<<"$result"
 	case "$checks" in
 		green) ok "CI passed on pull request #$pr, merged as this commit" ;;
 		none) fail "pull request #$pr has no checks: CI must pass before a release." ;;
 		*) fail "CI on pull request #$pr did not pass: fix main first." ;;
 	esac
+	git fetch --quiet origin "refs/pull/$pr/head" \
+		|| fail "couldn't fetch pull request #$pr from origin: check your network and access, then re-run."
+	if [[ "$(git rev-parse "$SHA^{tree}")" == "$(git rev-parse "$head^{tree}")" ]]; then
+		ok "main holds exactly the files CI tested on pull request #$pr"
+	else
+		warn "main's files differ from those CI tested on pull request #$pr: main moved on"
+		warn "while it was open, and the merge joins changes CI never ran together."
+		note "Safer: open a pull request that brings nothing new (or merge the next one up to"
+		note "date with main), let CI pass on it, merge it and re-run this stage."
+		confirm "Release main as it is anyway?" || fail "not tagged: release a commit CI tested, then re-run."
+	fi
 }
 
 preflight() {
@@ -324,7 +377,9 @@ stage_submit() {
 
 stage_approval() {
 	say "Approval creates the plugin's SVN repository: we look for it."
-	if ! curl -sfI "$SVN_URL/" >/dev/null; then
+	local approval
+	approval=$(svn_status)
+	if [[ "$approval" != "approved" ]]; then
 		note "$SVN_URL doesn't exist yet."
 		say ""
 		say "Not approved yet. Your progress is saved: when the approval email arrives, run"
@@ -335,10 +390,7 @@ stage_approval() {
 		exit 0
 	fi
 	ok "found $SVN_URL"
-	if curl -sfI "$SVN_URL/tags/$VERSION/" >/dev/null; then
-		fail "tags/$VERSION already exists on WordPress.org: bump the version (README, Release) first."
-	fi
-	ok "tags/$VERSION is free"
+	require_tag_free
 }
 
 # ensure_environment creates the wordpress-org environment if missing and
@@ -410,16 +462,20 @@ JSON
 }
 
 add_reviewer() {
-	local me
+	local me body
 	me=$(gh api user --jq .id) || fail "couldn't read your GitHub user: check 'gh auth status' and re-run."
-	# A PUT replaces the environment's settings: it repeats the tag-only policy.
-	gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" --input - >/dev/null <<JSON || fail "couldn't add the required reviewer."
-{
-	"reviewers": [ { "type": "User", "id": $me } ],
-	"prevent_self_review": false,
-	"deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
-}
-JSON
+	# A PUT replaces the environment's settings: the body repeats the tag-only
+	# policy, the reviewers already there and the wait timer. Self-review stays
+	# allowed, or the owner could never approve their own release.
+	body=$(gh api "repos/$REPO/environments/$ENVIRONMENT" --jq "{
+		reviewers: ([.protection_rules[]? | select(.type == \"required_reviewers\") | .reviewers[]?
+			| {type, id: .reviewer.id}] + [{type: \"User\", id: $me}] | unique_by([.type, .id])),
+		wait_timer: ([.protection_rules[]? | select(.type == \"wait_timer\") | .wait_timer] | first // 0),
+		prevent_self_review: false,
+		deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}
+	}") || fail "couldn't read the environment $ENVIRONMENT: check 'gh auth status' and re-run."
+	printf '%s' "$body" | gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" --input - >/dev/null \
+		|| fail "couldn't add the required reviewer."
 	ok "added you as required reviewer: every deploy waits for your approval in the Actions tab"
 }
 
@@ -483,9 +539,30 @@ stage_dryrun() {
 	note "Its log lists what tags/$VERSION and assets/ would get: skim it if you like."
 }
 
+# require_release_ready checks, whatever stages were skipped, what a tag push
+# needs and can't take back: the plugin approved, the wordpress-org
+# environment protected and its two SVN secrets set.
+require_release_ready() {
+	local have approval
+	approval=$(svn_status)
+	[[ "$approval" == "approved" ]] || fail "$SVN_URL doesn't exist yet: the plugin isn't approved (stage 3)."
+	ok "the plugin is approved"
+	gh api "repos/$REPO/environments/$ENVIRONMENT" >/dev/null 2>&1 \
+		|| fail "there is no $ENVIRONMENT environment: complete stage 4 first."
+	has_tag_ruleset || has_reviewers \
+		|| fail "neither a tag ruleset nor a required reviewer protects the release: complete stage 4 first."
+	ok "the release is protected by a tag ruleset or a required reviewer"
+	have=$(gh secret list --env "$ENVIRONMENT" --repo "$REPO" --json name \
+		--jq '[.[].name] | map(select(. == "SVN_USERNAME" or . == "SVN_PASSWORD")) | length') \
+		|| fail "couldn't list the secrets of $ENVIRONMENT: check 'gh auth status' and re-run."
+	[[ "$have" == "2" ]] || fail "SVN_USERNAME and SVN_PASSWORD aren't both set on $ENVIRONMENT: complete stage 5 first."
+	ok "SVN_USERNAME and SVN_PASSWORD are set"
+}
+
 stage_tag() {
 	local tagged run status conclusion tries
 	say "Release commit: main at $(git log -1 --format='%h %s' "$SHA")"
+	require_release_ready
 	require_pr_ci_green
 	tagged=$(remote_tag_sha) || fail "couldn't read the tags on origin: check your network and access, then re-run."
 	if [[ -n "$tagged" ]]; then
@@ -524,7 +601,9 @@ stage_tag() {
 			git tag "$VERSION" "$SHA" || fail "couldn't create the tag $VERSION."
 		fi
 		run_id_of push "$VERSION"; local before="$RUN_ID"
-		git push --quiet origin "refs/tags/$VERSION" || fail "couldn't push the tag."
+		# The pre-push hook (lefthook.yml) would start wp-env and run the suite:
+		# CI on the pull request is the check that counts.
+		LEFTHOOK=0 git push --quiet origin "refs/tags/$VERSION" || fail "couldn't push the tag."
 		ok "pushed tag $VERSION"
 		step "Following the deploy …"
 		if has_reviewers; then

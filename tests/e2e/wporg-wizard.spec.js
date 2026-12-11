@@ -283,7 +283,11 @@ test.describe( 'WordPress.org wizard', () => {
 		for ( const [ bashArgs, env ] of /** @type {[string[], Record<string, string>][]} */ ( [
 			[ [ '-x' ], {} ],
 			[ [], { SHELLOPTS: 'xtrace' } ],
+			[ [ '-o', 'xtrace' ], {} ],
+			// A startup file that switches xtrace on before the wizard's first line.
+			[ [], { BASH_ENV: path.join( sandbox.dir, 'xtrace.sh' ) } ],
 		] ) ) {
+			fs.writeFileSync( path.join( sandbox.dir, 'xtrace.sh' ), 'set -x\n' );
 			fs.rmSync( path.join( sandbox.work, '.git/wporg-wizard-state' ), { force: true } );
 			const answers = [ ...FIRST_RUN, ...SECOND_RUN ];
 			fake( 'approved' );
@@ -320,6 +324,46 @@ test.describe( 'WordPress.org wizard', () => {
 
 		expect( tagPushed() ).toBe( false );
 		expect( faked( 'gh.log' ) ).not.toContain( 'run watch' );
+	} );
+
+	test( 'does not tag while the environment accepts more than the version tags', () => {
+		fake( 'approved' );
+		fake( 'ruleset-7.json', JSON.stringify( { id: 7, name: 'Release tags', target: 'tag', enforcement: 'active', conditions: { ref_name: { include: [ 'refs/tags/*.*.*' ], exclude: [] } }, rules: [ { type: 'creation' } ] } ) );
+		fake( 'secret-SVN_USERNAME', 'toms15' );
+		fake( 'secret-SVN_PASSWORD', 'x' );
+		const selected = { protected_branches: false, custom_branch_policies: true };
+		const tagRule = { id: 1, node_id: 'x', name: '*.*.*', type: 'tag' };
+		/**
+		 * @param {object|null} policy The environment's deployment_branch_policy.
+		 * @param {object[]}    rules  Its deployment rules.
+		 */
+		const environment = ( policy, rules ) => {
+			fake( 'env.json', JSON.stringify( { id: 1, name: 'wordpress-org', deployment_branch_policy: policy, protection_rules: policy ? [ { id: 2, type: 'branch_policy' } ] : [] } ) );
+			fake( 'policies.json', JSON.stringify( { total_count: rules.length, branch_policies: rules } ) );
+		};
+
+		for ( const [ policy, rules ] of /** @type {[object|null, object[]][]} */ ( [
+			[ null, [] ], // Any branch or tag.
+			[ { protected_branches: true, custom_branch_policies: false }, [] ], // Protected branches.
+			[ selected, [ tagRule, { id: 3, node_id: 'y', name: 'main', type: 'branch' } ] ], // A branch too.
+			[ selected, [ { ...tagRule, name: 'v*' } ] ], // Another tag pattern.
+			[ selected, [] ], // No rule at all.
+		] ) ) {
+			environment( policy, rules );
+			// Skip stages 1 to 6, run 7.
+			const { status, output } = wizard( [ 's', 's', 's', 's', 's', 's', '' ] );
+			expect( status ).toBe( 1 );
+			expect( output ).toContain( 'wordpress-org lets more than the tag rule *.*.* deploy' );
+			expect( output ).toContain( 'complete stage 4 first' );
+		}
+		expect( tagPushed() ).toBe( false );
+
+		// Only the tag rule: it goes on to the confirmation, declined here.
+		environment( selected, [ tagRule ] );
+		const ready = wizard( [ 's', 's', 's', 's', 's', 's', '', 'n' ] );
+		expect( ready.output ).toContain( 'only *.*.* tags may deploy to wordpress-org' );
+		expect( ready.output ).toContain( 'Push tag 1.0.0 and deploy?' );
+		expect( tagPushed() ).toBe( false );
 	} );
 
 	test( 'recognises only a tag ruleset that restricts creating version tags', () => {

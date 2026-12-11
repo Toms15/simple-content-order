@@ -2,7 +2,8 @@
 # Stand-in for gh in tests/e2e/wporg-wizard.spec.js. It answers with JSON
 # shaped like the GitHub API's and, like gh, applies the --jq filter to it
 # (with jq), so the wizard's filters run on realistic data. Its state lives in
-# $FAKE_STATE: flags, env.json (the wordpress-org environment), ruleset-7.json,
+# $FAKE_STATE: flags, env.json (the wordpress-org environment), policies.json
+# (its deployment rules, else the policy flag), ruleset-7.json,
 # the secrets it was given; every call is logged to gh.log.
 set -u
 s="$FAKE_STATE"
@@ -46,7 +47,9 @@ case "$*" in
 
 	"api -X POST $repo/environments/wordpress-org/deployment-branch-policies -f name=*.*.* -f type=tag") touch "$s/policy" ;;
 	"api $repo/environments/wordpress-org/deployment-branch-policies")
-		if has policy; then
+		if has policies.json; then
+			cat "$s/policies.json"
+		elif has policy; then
 			echo '{"total_count":1,"branch_policies":[{"id":1,"node_id":"x","name":"*.*.*","type":"tag"}]}'
 		else
 			echo '{"total_count":0,"branch_policies":[]}'

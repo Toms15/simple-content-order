@@ -424,6 +424,21 @@ JSON
 	esac
 }
 
+# env_tag_only succeeds when only the tag rule *.*.* may deploy to the
+# environment: selected branches and tags (not all branches, not protected
+# branches), and that one rule, no branch.
+env_tag_only() {
+	local policy rules
+	policy=$(gh api "repos/$REPO/environments/$ENVIRONMENT" \
+		--jq '"\(.deployment_branch_policy.protected_branches // false) \(.deployment_branch_policy.custom_branch_policies // false)"') \
+		|| fail "couldn't read the environment $ENVIRONMENT: check 'gh auth status' and re-run."
+	[[ "$policy" == "false true" ]] || return 1
+	rules=$(gh api "repos/$REPO/environments/$ENVIRONMENT/deployment-branch-policies" --paginate \
+		--jq '.branch_policies[] | "\(.type // "branch") \(.name)"') \
+		|| fail "couldn't read the deployment rules of $ENVIRONMENT: check 'gh auth status' and re-run."
+	[[ "$rules" == "tag $TAG_PATTERN" ]]
+}
+
 # has_tag_ruleset succeeds when an active tag ruleset restricts creating tags
 # that match *.*.*.
 has_tag_ruleset() {
@@ -541,7 +556,7 @@ stage_dryrun() {
 
 # require_release_ready checks, whatever stages were skipped, what a tag push
 # needs and can't take back: the plugin approved, the wordpress-org
-# environment protected and its two SVN secrets set.
+# environment open to version tags only and protected, its two SVN secrets set.
 require_release_ready() {
 	local have approval
 	approval=$(svn_status)
@@ -549,6 +564,9 @@ require_release_ready() {
 	ok "the plugin is approved"
 	gh api "repos/$REPO/environments/$ENVIRONMENT" >/dev/null 2>&1 \
 		|| fail "there is no $ENVIRONMENT environment: complete stage 4 first."
+	env_tag_only \
+		|| fail "$ENVIRONMENT lets more than the tag rule $TAG_PATTERN deploy (all branches, protected branches, or another rule): complete stage 4 first."
+	ok "only $TAG_PATTERN tags may deploy to $ENVIRONMENT"
 	has_tag_ruleset || has_reviewers \
 		|| fail "neither a tag ruleset nor a required reviewer protects the release: complete stage 4 first."
 	ok "the release is protected by a tag ruleset or a required reviewer"

@@ -270,6 +270,7 @@ test.describe( 'WordPress.org screenshots', () => {
 
 		const toggle = page.getByRole( 'checkbox', { name: 'Manual order' } );
 		await expect( toggle ).toBeChecked();
+		await expect( toggle ).toHaveAccessibleDescription( 'The loop shows the content in the manual order set on the Reorder screen: the "Order by" setting is ignored.' );
 		// The block settings start at the Display panel: the core "Order by" field above it
 		// keeps its own value while the toggle is on, and would contradict it.
 		const orderBy = page.getByRole( 'combobox', { name: 'Order by' } );
